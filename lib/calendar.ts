@@ -4,7 +4,7 @@
  *  - Exportación .ics de la semana con recordatorio (Google Calendar, Outlook, Apple).
  * Google Calendar envía luego las notificaciones al teléfono.
  */
-import { slotTime, type Role, type TimeBlock, type WeeklyGoal } from './planner'
+import { blockMinutes, minutesToTime, type Role, type TimeBlock, type WeeklyGoal } from './planner'
 import { addDaysISO } from './utils'
 
 export const REMINDER_MINUTES = 10
@@ -16,15 +16,14 @@ function stamp(dateISO: string, time: string) {
 export function blockStart(b: TimeBlock) {
   const date = addDaysISO(b.weekStart, b.day)
   const [y, m, d] = date.split('-').map(Number)
-  const [hh, mm] = slotTime(b.start).split(':').map(Number)
-  return new Date(y, m - 1, d, hh, mm)
+  const { startMin } = blockMinutes(b)
+  return new Date(y, m - 1, d, Math.floor(startMin / 60), startMin % 60)
 }
 
 function eventTimes(b: TimeBlock) {
   const date = addDaysISO(b.weekStart, b.day)
-  const endSlot = b.start + b.span
-  // 23:00 es el final del día del planificador
-  return { start: stamp(date, slotTime(b.start)), end: stamp(date, endSlot >= 32 ? '23:00' : slotTime(endSlot)) }
+  const { startMin, endMin } = blockMinutes(b)
+  return { start: stamp(date, minutesToTime(startMin)), end: stamp(date, minutesToTime(Math.min(endMin, 24 * 60 - 1))) }
 }
 
 function details(b: TimeBlock, role?: Role, goal?: WeeklyGoal) {

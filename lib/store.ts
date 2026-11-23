@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { daysAgo, toISODate, uid } from './utils'
 import { seedWellbeing, type DailyRitual, type ImportedNight, type WheelEntry } from './wellbeing'
-import { seedPlanner, SLOT_COUNT, type PlannerTask, type Role, type TimeBlock, type WeeklyGoal } from './planner'
+import { MAX_SLOT, seedPlanner, type PlannerTask, type Role, type TimeBlock, type WeeklyGoal } from './planner'
 
 /* ------------------------------------------------------------------ */
 /* Tipos                                                               */
@@ -486,7 +486,7 @@ export const useStore = create<AppState>()(
       },
       saveBlock: ({ id, ...b }) =>
         set((s) => {
-          const clean = { ...b, span: Math.max(1, Math.min(b.span, SLOT_COUNT - b.start)) }
+          const clean = { ...b, span: Math.max(1, Math.min(b.span, MAX_SLOT - b.start)) }
           return id
             ? { blocks: s.blocks.map((x) => (x.id === id ? { ...clean, id } : x)) }
             : { blocks: [...s.blocks, { ...clean, id: uid() }] }

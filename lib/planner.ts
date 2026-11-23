@@ -55,6 +55,9 @@ export interface TimeBlock {
   goalId?: string
   title: string
   done: boolean
+  /** Hora exacta en minutos desde la medianoche; la grilla usa start/span redondeados a franjas */
+  startMin?: number
+  endMin?: number
 }
 
 /* ------------------------------------------------------------------ */
@@ -62,15 +65,52 @@ export interface TimeBlock {
 /* ------------------------------------------------------------------ */
 
 export const DAY_START_HOUR = 7
-export const SLOT_COUNT = 32 // 07:00 → 22:30
+export const SLOT_COUNT = 32 // 07:00 → 22:30, la grilla visible por defecto
+/** Franjas permitidas para bloques: de 00:00 a 24:00 (negativas antes de las 07:00) */
+export const MIN_SLOT = -DAY_START_HOUR * 2
+export const MAX_SLOT = (24 - DAY_START_HOUR) * 2
+
+export function minutesToTime(mins: number) {
+  const m = Math.max(0, Math.min(24 * 60, Math.round(mins)))
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
+/** "HH:MM" → minutos; "00:00" como fin se interpreta como medianoche (24:00). */
+export function timeToMinutes(time: string, asEnd = false) {
+  const [h, m] = time.split(':').map(Number)
+  if (Number.isNaN(h) || Number.isNaN(m)) return NaN
+  const mins = h * 60 + m
+  return asEnd && mins === 0 ? 24 * 60 : mins
+}
+
+export function blockMinutes(b: Pick<TimeBlock, 'start' | 'span' | 'startMin' | 'endMin'>) {
+  return {
+    startMin: b.startMin ?? DAY_START_HOUR * 60 + b.start * 30,
+    endMin: b.endMin ?? DAY_START_HOUR * 60 + (b.start + b.span) * 30,
+  }
+}
+
+/** Franjas de 30 min que ocupa un horario exacto en la grilla. */
+export function slotsFromMinutes(startMin: number, endMin: number) {
+  const start = Math.floor((startMin - DAY_START_HOUR * 60) / 30)
+  const end = Math.ceil((endMin - DAY_START_HOUR * 60) / 30)
+  return { start, span: Math.max(1, end - start) }
+}
+
+export function formatMinutes(total: number) {
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`
+}
 
 export function slotTime(slot: number) {
   const mins = DAY_START_HOUR * 60 + slot * 30
   return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
 }
 
-export function blockRange(b: Pick<TimeBlock, 'start' | 'span'>) {
-  return `${slotTime(b.start)} – ${slotTime(b.start + b.span)}`
+export function blockRange(b: Pick<TimeBlock, 'start' | 'span' | 'startMin' | 'endMin'>) {
+  const { startMin, endMin } = blockMinutes(b)
+  return `${minutesToTime(startMin)} – ${minutesToTime(endMin)}`
 }
 
 export function formatSpan(span: number) {
@@ -79,12 +119,9 @@ export function formatSpan(span: number) {
   return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`
 }
 
-/** Franja actual (o null fuera del horario 07:00–23:00). */
+/** Franja actual (negativa antes de las 07:00). */
 export function currentSlot(now = new Date()) {
-  const mins = now.getHours() * 60 + now.getMinutes() - DAY_START_HOUR * 60
-  if (mins < 0) return null
-  const slot = Math.floor(mins / 30)
-  return slot < SLOT_COUNT ? slot : null
+  return Math.floor((now.getHours() * 60 + now.getMinutes() - DAY_START_HOUR * 60) / 30)
 }
 
 /* ------------------------------------------------------------------ */

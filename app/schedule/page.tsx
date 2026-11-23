@@ -6,14 +6,18 @@ import { BellRing, CalendarPlus, Download, ExternalLink, Smartphone, BookOpen, C
 import { Card, Field, Modal, PageHeader, Segmented } from '../components/ui'
 import { PctMeter, RoleDot, WeekNav } from '../components/planner-ui'
 import {
+  blockMinutes,
   blockRange,
   currentSlot,
-  formatSpan,
+  formatMinutes,
   isGoalDone,
+  minutesToTime,
   performance,
   ROLE_COLOR_CLASS,
   SLOT_COUNT,
+  slotsFromMinutes,
   slotTime,
+  timeToMinutes,
   type PlannerTask,
   type Role,
   type TimeBlock,
@@ -54,16 +58,22 @@ export default function PlannerPage() {
     return m
   }, [weekGoals])
 
-  /** Mapa [día][franja] → bloque que empieza ahí, o 'covered' si está cubierta por uno anterior. */
+  // La grilla muestra 07:00–23:00 y se extiende si hay bloques antes o después
+  const firstSlot = Math.min(0, ...weekBlocks.map((b) => b.start))
+  const lastSlot = Math.max(SLOT_COUNT, ...weekBlocks.map((b) => b.start + b.span))
+
+  /** Mapa [día][franja - firstSlot] → bloque que empieza ahí, o 'covered' si está cubierta por uno anterior. */
   const grid = useMemo(() => {
-    const g: (TimeBlock | 'covered' | null)[][] = Array.from({ length: 7 }, () => Array(SLOT_COUNT).fill(null))
+    const rows = lastSlot - firstSlot
+    const g: (TimeBlock | 'covered' | null)[][] = Array.from({ length: 7 }, () => Array(rows).fill(null))
     for (const b of [...weekBlocks].sort((a, b) => a.start - b.start)) {
-      if (g[b.day][b.start] !== null) continue // solapado: se ignora
-      g[b.day][b.start] = b
-      for (let i = 1; i < b.span && b.start + i < SLOT_COUNT; i++) g[b.day][b.start + i] = 'covered'
+      const at = b.start - firstSlot
+      if (g[b.day][at] !== null) continue // solapado: se ignora
+      g[b.day][at] = b
+      for (let i = 1; i < b.span && at + i < rows; i++) g[b.day][at + i] = 'covered'
     }
     return g
-  }, [weekBlocks])
+  }, [weekBlocks, firstSlot, lastSlot])
 
   const roleById = useMemo(() => new Map(roles.map((r) => [r.id, r])), [roles])
   const overall = performance(weeklyGoals, blocks, weekStart)
@@ -195,7 +205,8 @@ export default function PlannerPage() {
             </tr>
           </thead>
           <tbody>
-            {Array.from({ length: SLOT_COUNT }, (_, r) => {
+            {Array.from({ length: lastSlot - firstSlot }, (_, i) => {
+              const r = i + firstSlot
               const roleIdx = r >> 2
               const goalSlot = ((r >> 1) & 1) as 0 | 1
               const role = roles[roleIdx]
@@ -206,6 +217,13 @@ export default function PlannerPage() {
 
               return (
                 <tr key={r} className={cn(fullHour ? 'border-t' : 'border-t border-dashed border-border/60')} style={{ height: ROW_H }}>
+                  {/* Horas fuera de 07:00–23:00: sin roles ni metas a la izquierda */}
+                  {r === firstSlot && firstSlot < 0 && (
+                    <td colSpan={4} rowSpan={-firstSlot} className={cn('border-t bg-surface-2/40', leftCol)} />
+                  )}
+                  {r === SLOT_COUNT && lastSlot > SLOT_COUNT && (
+                    <td colSpan={4} rowSpan={lastSlot - SLOT_COUNT} className={cn('border-t bg-surface-2/40', leftCol)} />
+                  )}
                   {/* ROL */}
                   {r % 4 === 0 && role && (
                     <td rowSpan={4} className={cn('border-t border-solid align-middle', bandBg, leftCol)}>
@@ -270,7 +288,7 @@ export default function PlannerPage() {
 
                   {/* DÍAS */}
                   {Array.from({ length: 7 }, (_, day) => {
-                    const cell = grid[day][r]
+                    const cell = grid[day][i]
                     if (cell === 'covered') return null
                     const isToday = isCurrentWeek && day === todayIdx
                     if (cell) {
@@ -482,7 +500,7 @@ function BlockChip({
         </span>
         {block.span >= 2 && (
           <span className="tabular mt-0.5 w-full overflow-hidden whitespace-nowrap text-[10px] leading-3 tracking-tight text-muted">
-            {slotTime(block.start)}–{slotTime(block.start + block.span)}
+            {blockRange(block).replace(' – ', '–')}
           </span>
         )}
       </button>
@@ -756,23 +774,31 @@ function BlockModal({
   const [goalId, setGoalId] = useState(existing?.goalId ?? '')
   const [title, setTitle] = useState(existing?.title ?? '')
   const [day, setDay] = useState(existing?.day ?? target.day)
-  const [start, setStart] = useState(existing?.start ?? target.start)
-  const [span, setSpan] = useState(existing?.span ?? 2)
+  const initial = existing ? blockMinutes(existing) : { startMin: 7 * 60 + target.start * 30, endMin: 7 * 60 + target.start * 30 + 60 }
+  const [startTime, setStartTime] = useState(minutesToTime(initial.startMin))
+  const [endTime, setEndTime] = useState(minutesToTime(initial.endMin % (24 * 60)))
   const [done, setDone] = useState(existing?.done ?? false)
+  const [repeatDays, setRepeatDays] = useState<number[]>([])
 
   const roleGoals = weekGoals.filter((g) => g.roleId === roleId && g.title.trim()).sort((a, b) => a.slot - b.slot)
 
-  // Duración máxima sin pisar otro bloque del mismo día
-  const maxSpan = useMemo(() => {
-    const next = weekBlocks
-      .filter((b) => b.day === day && b.id !== existing?.id && b.start >= start)
-      .reduce((m, b) => Math.min(m, b.start), SLOT_COUNT)
-    return Math.max(0, next - start)
-  }, [weekBlocks, day, start, existing?.id])
+  const startMin = timeToMinutes(startTime)
+  const endMin = timeToMinutes(endTime, true)
+  const badOrder = !(endMin > startMin)
+  const { start, span } = slotsFromMinutes(startMin || 0, badOrder ? (startMin || 0) + 30 : endMin)
 
-  const overlapsStart = weekBlocks.some((b) => b.day === day && b.id !== existing?.id && b.start < start && b.start + b.span > start)
-  const invalid = overlapsStart || maxSpan === 0
-  const effectiveSpan = Math.min(span, Math.max(1, maxSpan))
+  // Se compara por franjas de 30 min: dos bloques en la misma franja no caben en la grilla
+  const clashWith = (d: number) =>
+    weekBlocks.find((b) => b.day === d && b.id !== existing?.id && b.start < start + span && b.start + b.span > start)
+  const clash = clashWith(day)
+  const invalid = badOrder || !!clash
+
+  // Días extra donde se copia el bloque; se omiten los que ya tienen algo en ese horario
+  const extraDays = repeatDays.filter((d) => d !== day)
+  const busyDays = extraDays.filter((d) => !!clashWith(d))
+  const freeDays = extraDays.filter((d) => !busyDays.includes(d))
+  const toggleRepeat = (d: number) => setRepeatDays((ds) => (ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d]))
+  const presetDays = (ds: number[]) => setRepeatDays(ds.filter((d) => d !== day))
 
   const chooseGoal = (id: string) => {
     const prev = roleGoals.find((g) => g.id === goalId)
@@ -784,7 +810,9 @@ function BlockModal({
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (invalid || !title.trim()) return
-    saveBlock({ id: existing?.id, weekStart, day, start, span: effectiveSpan, roleId, goalId: goalId || undefined, title: title.trim(), done })
+    const block = { weekStart, start, span, startMin, endMin, roleId, goalId: goalId || undefined, title: title.trim() }
+    saveBlock({ ...block, id: existing?.id, day, done })
+    for (const d of freeDays) saveBlock({ ...block, day: d, done: false })
     onClose()
   }
 
@@ -793,7 +821,7 @@ function BlockModal({
       open
       onClose={onClose}
       title={existing ? 'Editar bloque' : 'Programar bloque'}
-      description={`${WEEKDAYS[day]} · ${slotTime(start)} – ${slotTime(start + effectiveSpan)}`}
+      description={`${freeDays.length ? `${[day, ...freeDays].length} días` : WEEKDAYS[day]} · ${badOrder ? startTime : `${minutesToTime(startMin)} – ${minutesToTime(endMin)} · ${formatMinutes(endMin - startMin)}`}`}
     >
       <form onSubmit={submit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -838,25 +866,70 @@ function BlockModal({
             </select>
           </Field>
           <Field label="Inicio">
-            <select className="input tabular" value={start} onChange={(e) => setStart(Number(e.target.value))}>
-              {Array.from({ length: SLOT_COUNT }, (_, i) => (
-                <option key={i} value={i}>
-                  {slotTime(i)}
-                </option>
-              ))}
-            </select>
+            <input type="time" className="input tabular" required value={startTime} onChange={(e) => setStartTime(e.target.value)} />
           </Field>
-          <Field label="Duración">
-            <select className="input" value={effectiveSpan} onChange={(e) => setSpan(Number(e.target.value))} disabled={invalid}>
-              {Array.from({ length: Math.max(1, Math.min(maxSpan, 24)) }, (_, i) => i + 1).map((s) => (
-                <option key={s} value={s}>
-                  {formatSpan(s)}
-                </option>
-              ))}
-            </select>
+          <Field label="Fin">
+            <input type="time" className="input tabular" required value={endTime} onChange={(e) => setEndTime(e.target.value)} />
           </Field>
         </div>
-        {invalid && <p className="-mt-2 text-xs text-danger">Ese horario ya está ocupado por otro bloque.</p>}
+        {badOrder ? (
+          <p className="-mt-2 text-xs text-danger">La hora de fin tiene que ser posterior a la de inicio.</p>
+        ) : (
+          clash && (
+            <p className="-mt-2 text-xs text-danger">
+              Se superpone con «{clash.title}» ({blockRange(clash)}). La grilla usa franjas de 30 minutos.
+            </p>
+          )
+        )}
+        <fieldset>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <legend className="text-sm font-medium">{existing ? 'Copiar también a' : 'Repetir también en'}</legend>
+            <div className="flex gap-1 text-xs">
+              <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => presetDays([0, 1, 2, 3, 4])}>
+                Lun – Vie
+              </button>
+              <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => presetDays([0, 1, 2, 3, 4, 5, 6])}>
+                Todos
+              </button>
+              {extraDays.length > 0 && (
+                <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => setRepeatDays([])}>
+                  Ninguno
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-7 gap-1">
+            {WEEKDAYS_SHORT.map((d, i) => {
+              const isBase = i === day
+              const on = isBase || extraDays.includes(i)
+              const busy = busyDays.includes(i)
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => toggleRepeat(i)}
+                  disabled={isBase}
+                  aria-pressed={on}
+                  title={isBase ? `${WEEKDAYS[i]} (día del bloque)` : busy ? `${WEEKDAYS[i]}: horario ocupado` : WEEKDAYS[i]}
+                  className={cn(
+                    'rounded-lg border py-1.5 text-xs font-medium transition-colors',
+                    isBase && 'border-primary bg-primary text-primary-foreground',
+                    !isBase && on && !busy && 'border-primary bg-primary-soft text-primary',
+                    !isBase && on && busy && 'border-danger/40 bg-danger-soft text-danger line-through',
+                    !on && 'text-muted hover:bg-surface-2',
+                  )}
+                >
+                  {d}
+                </button>
+              )
+            })}
+          </div>
+          {busyDays.length > 0 && (
+            <p className="mt-1.5 text-xs text-danger">
+              No se programará el {busyDays.map((d) => WEEKDAYS[d].toLowerCase()).join(', ')}: ya tiene otro bloque en ese horario.
+            </p>
+          )}
+        </fieldset>
         {existing && (
           <a
             href={googleCalendarUrl(existing, roles.find((r) => r.id === existing.roleId), weekGoals.find((g) => g.id === existing.goalId))}
@@ -893,6 +966,7 @@ function BlockModal({
             </button>
             <button type="submit" className="btn-primary" disabled={invalid}>
               {existing ? 'Guardar' : 'Programar'}
+              {freeDays.length > 0 && ` (${freeDays.length + 1} días)`}
             </button>
           </div>
         </div>

@@ -14,3 +14,13 @@ build/
 .vscode/
 .idea/
 *.tsbuildinfo
+
+# Claves de firma de Android: nunca subirlas al repositorio
+android/keys/
+*.jks
+*.keystore
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/release/

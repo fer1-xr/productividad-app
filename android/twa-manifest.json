@@ -1,0 +1,42 @@
+{
+  "packageId": "com.oraetlabora.app",
+  "host": "productividad-app-mk85.vercel.app",
+  "name": "Ora et Labora",
+  "launcherName": "Ora et Labora",
+  "display": "standalone",
+  "themeColor": "#14110E",
+  "themeColorDark": "#14110E",
+  "navigationColor": "#14110E",
+  "navigationColorDark": "#14110E",
+  "navigationDividerColor": "#14110E",
+  "navigationDividerColorDark": "#14110E",
+  "backgroundColor": "#14110E",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://productividad-app-mk85.vercel.app/icons/icon-512.png",
+  "maskableIconUrl": "https://productividad-app-mk85.vercel.app/icons/maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./keys/upload-keystore.jks",
+    "alias": "upload"
+  },
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://productividad-app-mk85.vercel.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://productividad-app-mk85.vercel.app/",
+  "minSdkVersion": 24,
+  "orientation": "portrait",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "displayOverride": []
+}

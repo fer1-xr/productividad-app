@@ -239,7 +239,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => setMobileOpen(false), [pathname])
 
   // La landing pública se muestra sin menú ni barra de la app
-  if (pathname.startsWith('/landing')) return <>{children}</>
+  if (pathname.startsWith('/landing') || pathname.startsWith('/privacidad')) return <>{children}</>
 
   const current = allItems.find((i) => i.path === pathname) ?? allItems.find((i) => i.path !== '/' && pathname.startsWith(i.path))
 

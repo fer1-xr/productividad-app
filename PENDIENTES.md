@@ -26,7 +26,9 @@ Lista de trabajo para convertir la app en un producto con suscripción para cat�
 - [ ] Páginas legales: términos, política de privacidad, cancelación de suscripción.
 - [ ] Plan de contenido en redes que lleve a la app.
 
-## ✨ Funciones inspiradas en Hallow (por priorizar)
+## ✨ Funciones inspiradas en Hallow (opcionales)
+
+> **Posicionamiento:** Ora et Labora es una app católica de **productividad**, no una app de oración como Hallow. Estas ideas solo entran si refuerzan la organización de la vida (hábitos, metas, agenda); el audio y el contenido devocional extenso quedan fuera del foco.
 
 - [ ] Rosario guiado interactivo (misterios del día, cuentas que avanzan).
 - [ ] Audio: oraciones y meditaciones guiadas, Rosario en audio.

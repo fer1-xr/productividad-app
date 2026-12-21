@@ -1,4 +1,6 @@
-# 📊 Productividad Pro
+# 🏛️ Séneca
+
+> *Vita, si uti scias, longa est* — La vida, si sabes usarla, es larga.
 
 Una aplicación web completa diseñada para transformar tu productividad. Combina gestión de hábitos, control de finanzas, cronograma, metas y anotaciones en una sola plataforma.
 
@@ -281,4 +283,4 @@ Este proyecto está bajo la Licencia MIT. Ver `LICENSE` para más detalles.
 
 ---
 
-**¡Gracias por usar Productividad Pro! Que tengas un excelente viaje hacia tu mejor versión.** ✨
+**¡Gracias por usar Séneca! Que tengas un excelente viaje hacia tu mejor versión.** ✨

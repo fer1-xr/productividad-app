@@ -18,8 +18,9 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        <div className="laurel-rule mt-2 max-w-[10rem] text-[8px]" aria-hidden>◆</div>
+        {description && <p className="mt-2 text-sm italic text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -47,12 +48,12 @@ export function CardHeader({
     <div className="flex items-start justify-between gap-4 border-b px-5 py-4">
       <div className="flex items-center gap-3">
         {Icon && (
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-surface-2 text-muted">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-gold/30 bg-surface-2 text-gold">
             <Icon size={16} />
           </span>
         )}
         <div>
-          <h2 className="text-sm font-semibold">{title}</h2>
+          <h2 className="text-sm font-semibold tracking-wide">{title}</h2>
           {description && <p className="text-xs text-subtle">{description}</p>}
         </div>
       </div>
@@ -81,12 +82,12 @@ export function StatCard({
   return (
     <div className="card p-5">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-muted">{label}</p>
+        <p className="roman-caps text-[11px] font-semibold text-muted">{label}</p>
         {Icon && <Icon size={16} className="text-subtle" aria-hidden />}
       </div>
       <p
         className={cn(
-          'mt-2 text-2xl font-semibold tracking-tight',
+          'mt-2 font-display text-2xl font-semibold tabular',
           tone === 'success' && 'text-success',
           tone === 'danger' && 'text-danger',
         )}

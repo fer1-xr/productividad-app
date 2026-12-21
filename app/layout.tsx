@@ -2,22 +2,26 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { AppShell } from './components/app-shell'
 import { themeInitScript } from '@/lib/theme'
+import { Cinzel, EB_Garamond } from 'next/font/google'
+
+const display = Cinzel({ subsets: ['latin'], variable: '--font-display' })
+const serif = EB_Garamond({ subsets: ['latin'], weight: ['400', '500', '600', '700'], style: ['normal', 'italic'], variable: '--font-serif' })
 
 export const metadata: Metadata = {
-  title: 'Productividad Pro — Hábitos, Finanzas y Metas',
-  description: 'Gestiona hábitos, finanzas, horarios, metas y notas en un solo lugar',
+  title: 'Séneca — Vita, si uti scias, longa est',
+  description: 'Hábitos, finanzas, plan semanal, metas y notas con la disciplina de los estoicos',
 }
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f7f7f5' },
-    { media: '(prefers-color-scheme: dark)', color: '#0d0d0d' },
+    { media: '(prefers-color-scheme: light)', color: '#f3eee2' },
+    { media: '(prefers-color-scheme: dark)', color: '#14110e' },
   ],
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" suppressHydrationWarning>
+    <html lang="es" suppressHydrationWarning className={`${display.variable} ${serif.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>

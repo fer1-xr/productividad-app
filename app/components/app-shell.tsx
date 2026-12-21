@@ -13,6 +13,7 @@ import {
   Gauge,
   Grid2x2,
   HeartHandshake,
+  Landmark,
   LayoutDashboard,
   Menu,
   Moon,
@@ -30,6 +31,7 @@ import { useStore } from '@/lib/store'
 import { useBlockReminders } from '@/lib/use-reminders'
 import { cn } from '@/lib/utils'
 import { ThemeSwitcher, ThemeToggleButton } from './theme-toggle'
+import { APP_MOTTO, APP_NAME } from '@/lib/stoic'
 
 interface NavItem {
   name: string
@@ -37,9 +39,10 @@ interface NavItem {
   icon: LucideIcon
 }
 
-const navGroups: { label: string; items: NavItem[] }[] = [
+const navGroups: { label: string; latin: string; items: NavItem[] }[] = [
   {
     label: 'General',
+    latin: 'Principium',
     items: [
       { name: 'Resumen', path: '/', icon: LayoutDashboard },
       { name: 'Ritual matutino', path: '/ritual', icon: Sunrise },
@@ -47,6 +50,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Seguimiento',
+    latin: 'Disciplina',
     items: [
       { name: 'Plan semanal', path: '/schedule', icon: CalendarDays },
       { name: 'Rendimiento por rol', path: '/performance', icon: Gauge },
@@ -57,6 +61,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Bienestar',
+    latin: 'Mens sana',
     items: [
       { name: 'Rueda de la vida', path: '/wheel', icon: CircleDot },
       { name: 'Sueño y energía', path: '/sleep', icon: Moon },
@@ -64,6 +69,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Espiritualidad',
+    latin: 'Anima',
     items: [
       { name: 'Oración', path: '/oracion', icon: HeartHandshake },
       { name: 'Evangelio del día', path: '/evangelio', icon: BookOpen },
@@ -73,6 +79,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Gestión',
+    latin: 'Res familiaris',
     items: [
       { name: 'Finanzas', path: '/finances', icon: Wallet },
       { name: 'Notas', path: '/notes', icon: StickyNote },
@@ -84,11 +91,16 @@ const allItems = navGroups.flatMap((g) => g.items)
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
-    <Link href="/" className={cn('flex items-center gap-2.5', collapsed ? 'mx-auto' : 'px-2')} title="Productividad Pro">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
-        P
+    <Link href="/" className={cn('flex items-center gap-2.5', collapsed ? 'mx-auto' : 'px-2')} title={`${APP_NAME} — ${APP_MOTTO}`}>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold/50 bg-primary text-primary-foreground shadow-card">
+        <Landmark size={18} aria-hidden />
       </span>
-      {!collapsed && <span className="text-sm font-semibold tracking-tight">Productividad Pro</span>}
+      {!collapsed && (
+        <span className="min-w-0 leading-tight">
+          <span className="block font-display text-base font-semibold tracking-[0.2em]">{APP_NAME.toUpperCase()}</span>
+          <span className="block truncate text-[11px] italic text-subtle">{APP_MOTTO}</span>
+        </span>
+      )}
     </Link>
   )
 }
@@ -114,6 +126,7 @@ function SidebarContent({
       <div className={cn('flex h-16 items-center', collapsed ? 'px-2' : 'px-3')}>
         <Brand collapsed={collapsed} />
       </div>
+      <div className="meander mx-3 opacity-80" aria-hidden />
 
       <nav className={cn('flex-1 overflow-y-auto py-4', collapsed ? 'space-y-3 px-2' : 'space-y-6 px-3')} aria-label="Principal">
         {navGroups.map((group, gi) => (
@@ -121,7 +134,10 @@ function SidebarContent({
             {collapsed ? (
               gi > 0 && <div className="mx-2 mb-3 border-t" aria-hidden />
             ) : (
-              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">{group.label}</p>
+              <p className="mb-1.5 flex items-baseline justify-between gap-2 px-3">
+                <span className="roman-caps text-[10px] font-semibold text-subtle">{group.label}</span>
+                <span className="truncate text-[11px] italic text-gold">{group.latin}</span>
+              </p>
             )}
             <ul className="space-y-0.5">
               {group.items.map(({ name, path, icon: Icon }) => {
@@ -135,9 +151,9 @@ function SidebarContent({
                       aria-label={collapsed ? name : undefined}
                       title={collapsed ? name : undefined}
                       className={cn(
-                        'flex items-center rounded-lg py-2 text-sm font-medium transition-colors',
+                        'flex items-center rounded-md py-2 text-sm font-medium transition-colors',
                         collapsed ? 'justify-center px-0' : 'gap-3 px-3',
-                        active ? 'bg-primary-soft text-primary' : 'text-muted hover:bg-surface-2 hover:text-foreground',
+                        active ? 'bg-primary-soft text-primary shadow-[inset_3px_0_0_rgb(var(--gold))]' : 'text-muted hover:bg-surface-2 hover:text-foreground',
                       )}
                     >
                       <Icon size={18} aria-hidden />
@@ -154,7 +170,7 @@ function SidebarContent({
       <div className={cn('space-y-3 border-t', collapsed ? 'p-2' : 'p-3')}>
         {!collapsed && (
           <div>
-            <p className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-subtle">Apariencia</p>
+            <p className="roman-caps mb-1.5 px-1 text-[10px] font-semibold text-subtle">Apariencia</p>
             <ThemeSwitcher />
           </div>
         )}
@@ -255,7 +271,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className={cn('transition-[padding] duration-200', collapsed ? 'lg:pl-16' : 'lg:pl-64')}>
         {/* Barra superior */}
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur sm:px-6 lg:px-8">
           <button
             onClick={() => setMobileOpen(true)}
             className="btn-icon h-9 w-9 lg:hidden"
@@ -264,14 +280,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Menu size={20} />
           </button>
           <div className="flex min-w-0 items-center gap-2 text-sm">
-            <span className="hidden text-subtle sm:inline">Productividad Pro</span>
+            <span className="roman-caps hidden text-xs text-subtle sm:inline">{APP_NAME}</span>
             <span className="hidden text-subtle sm:inline">/</span>
-            <span className="truncate font-medium">{current?.name ?? 'Inicio'}</span>
+            <span className="truncate font-display font-semibold tracking-wide">{current?.name ?? 'Inicio'}</span>
           </div>
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggleButton />
           </div>
         </header>
+
+        <div className="meander opacity-50" aria-hidden />
 
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {hydrated ? children : <PageSkeleton />}

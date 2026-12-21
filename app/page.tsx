@@ -25,7 +25,8 @@ import { ExpenseBreakdown } from './components/expense-breakdown'
 import { GOAL_TYPE_LABEL, goalStatus, habitStreak, useStore } from '@/lib/store'
 import { blockRange, currentSlot, performance, ROLE_COLOR_CLASS } from '@/lib/planner'
 import { RolePerformanceList } from './components/planner-ui'
-import { cn, formatDate, formatMoney, greeting, isSameMonth, mondayOf, toISODate, weekdayIndex } from '@/lib/utils'
+import { latinGreeting, maximOfDay, toRoman } from '@/lib/stoic'
+import { cn, formatDate, formatMoney, isSameMonth, mondayOf, toISODate, weekdayIndex } from '@/lib/utils'
 
 function CardLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -72,6 +73,8 @@ export default function DashboardPage() {
   const featured = notes.find((n) => n.isPinned && n.category === 'quote') ?? notes.find((n) => n.isPinned)
 
   const ritual = rituals.find((r) => r.date === today)
+  const salute = latinGreeting(now)
+  const maxim = maximOfDay(now)
 
   const quickActions = [
     { label: 'Hábito', href: '/habits?nuevo', icon: CheckCircle2 },
@@ -87,9 +90,10 @@ export default function DashboardPage() {
         <div>
           <p className="text-sm text-subtle first-letter:uppercase">
             {now.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+            <span className="roman-caps ml-2 text-[11px] text-gold">· Anno {toRoman(now.getFullYear())}</span>
           </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">{greeting(now)} 👋</h1>
-          <p className="mt-1 text-sm text-muted">Este es el resumen de tu día.</p>
+          <h1 className="mt-1 text-3xl font-semibold">{salute.latin}</h1>
+          <p className="mt-1 text-sm italic text-muted">{salute.es}. Este es el resumen de tu jornada.</p>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {quickActions.map(({ label, href, icon: Icon }) => (
@@ -101,6 +105,19 @@ export default function DashboardPage() {
           ))}
         </div>
       </div>
+
+      {/* Máxima del día */}
+      <figure className="card relative overflow-hidden px-6 py-5 text-center">
+        <div className="meander absolute inset-x-0 top-0 opacity-60" aria-hidden />
+        <div className="meander absolute inset-x-0 bottom-0 opacity-60" aria-hidden />
+        <p className="roman-caps text-[10px] font-semibold text-gold">Sententia diei</p>
+        {maxim.latin && <p className="mt-2 font-display text-sm tracking-wide text-primary">{maxim.latin}</p>}
+        <blockquote className="mx-auto mt-1 max-w-2xl text-lg italic leading-relaxed">“{maxim.text}”</blockquote>
+        <figcaption className="mt-2 text-xs text-subtle">
+          — <span className="roman-caps text-[11px] text-muted">{maxim.author}</span>
+          {maxim.work && <span className="italic">, {maxim.work}</span>}
+        </figcaption>
+      </figure>
 
       {/* Tu día (ritual matutino) */}
       {ritual ? (

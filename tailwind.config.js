@@ -26,6 +26,7 @@ module.exports = {
         success: { DEFAULT: token('success'), soft: token('success-soft') },
         warning: { DEFAULT: token('warning'), soft: token('warning-soft') },
         danger: { DEFAULT: token('danger'), soft: token('danger-soft') },
+        gold: token('gold'),
         series: {
           1: token('series-1'),
           2: token('series-2'),
@@ -38,10 +39,17 @@ module.exports = {
         },
       },
       fontFamily: {
-        sans: ['system-ui', '-apple-system', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'Arial', 'sans-serif'],
+        sans: ['var(--font-serif)', 'Garamond', 'Georgia', 'serif'],
+        display: ['var(--font-display)', '"Trajan Pro"', 'Georgia', 'serif'],
+      },
+      // Garamond tiene la altura de x baja: se sube un punto la escala pequeña
+      fontSize: {
+        xs: ['0.8125rem', { lineHeight: '1.15rem' }],
+        sm: ['0.9375rem', { lineHeight: '1.35rem' }],
+        base: ['1.0625rem', { lineHeight: '1.6rem' }],
       },
       boxShadow: {
-        card: '0 1px 2px 0 rgb(0 0 0 / 0.04), 0 1px 3px 0 rgb(0 0 0 / 0.04)',
+        card: '0 1px 2px 0 rgb(60 40 20 / 0.06), 0 2px 6px -2px rgb(60 40 20 / 0.08)',
         pop: '0 10px 30px -10px rgb(0 0 0 / 0.25)',
       },
     },

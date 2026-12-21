@@ -63,20 +63,27 @@ export function PerfBadge({ perf }: { perf: Performance }) {
   )
 }
 
-/** Medidor de porcentaje: relleno primario sobre pista del mismo tono, con marca opcional del ritmo esperado. */
+/** Medidor de porcentaje: pista neutra con guías al 25/50/75 %, relleno del color del rol y marca opcional del ritmo esperado. */
 export function PctMeter({
   pct,
   label,
   className,
   expected,
+  color,
+  size = 'md',
 }: {
   pct: number | null
   label: string
   className?: string
   /** Muestra una marca con el % esperado a la fecha (sólo semanas en curso) */
   expected?: number | null
+  /** Color del rol; sin él se usa el color primario */
+  color?: Role['color']
+  size?: 'sm' | 'md'
 }) {
   const showMarker = expected !== undefined && expected !== null && expected > 0 && expected < 100
+  const value = Math.max(0, Math.min(100, pct ?? 0))
+  const fill = color ? ROLE_COLOR_CLASS[color].strong : 'bg-primary'
   return (
     <div className={cn('relative', className)}>
       <div
@@ -84,15 +91,24 @@ export function PctMeter({
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={pct ?? 0}
+        aria-valuenow={value}
         aria-valuetext={`${pct ?? 0}%${showMarker ? `, esperado ${expected}%` : ''}`}
-        className="h-2 w-full overflow-hidden rounded-full bg-primary/15"
+        className={cn('relative w-full overflow-hidden rounded-full bg-foreground/[0.07]', size === 'sm' ? 'h-1.5' : 'h-2.5')}
       >
-        <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${pct ?? 0}%` }} />
+        {[25, 50, 75].map((g) => (
+          <span key={g} className="absolute inset-y-0 w-px bg-surface/80" style={{ left: `${g}%` }} aria-hidden />
+        ))}
+        <div
+          className={cn('relative h-full rounded-full transition-[width] duration-500 ease-out', fill)}
+          style={{ width: value > 0 ? `max(${value}%, 0.5rem)` : 0 }}
+        />
       </div>
       {showMarker && (
         <span
-          className="absolute -top-0.5 h-3 w-0.5 -translate-x-1/2 rounded-full bg-foreground/70"
+          className={cn(
+            'absolute top-1/2 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/70 ring-2 ring-surface',
+            size === 'sm' ? 'h-3' : 'h-4',
+          )}
           style={{ left: `${expected}%` }}
           title={`Esperado a hoy: ${expected}%`}
           aria-hidden
@@ -128,7 +144,7 @@ export function RolePerformanceList({
                 <span className="min-w-0 flex-1 truncate text-muted group-hover:text-foreground">{role.name}</span>
                 <span className="tabular font-semibold">{p.pct === null ? '—' : `${p.pct}%`}</span>
               </div>
-              <PctMeter pct={p.pct} expected={p.inProgress ? p.expected : undefined} label={`Rendimiento de ${role.name}`} />
+              <PctMeter pct={p.pct} expected={p.inProgress ? p.expected : undefined} color={role.color} label={`Rendimiento de ${role.name}`} />
             </Link>
           </li>
         )

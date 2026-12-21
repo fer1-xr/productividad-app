@@ -94,23 +94,25 @@ export default function PerformancePage() {
           />
           <ul className="divide-y">
             {rows.map(({ role, perf, prev }) => (
-              <li key={role.id} className="grid gap-2 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6">
-                <div className="min-w-0">
-                  <div className="mb-2 flex items-center gap-2">
-                    <RoleDot role={role} />
-                    <span className="truncate text-sm font-medium">{role.name}</span>
-                  </div>
-                  <PctMeter pct={perf.pct} expected={perf.inProgress ? perf.expected : undefined} label={`Rendimiento de ${role.name}`} />
-                  <p className="mt-1.5 text-xs text-subtle">
-                    <Breakdown perf={perf} />
-                  </p>
-                </div>
-                <div className="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-1">
-                  <span className="tabular text-xl font-semibold">{fmt(perf.pct)}</span>
-                  <span className="text-xs">
-                    <Delta perf={perf} prev={prev} />
-                  </span>
+              <li key={role.id} className="px-5 py-4">
+                <div className="flex items-center gap-3">
+                  <RoleDot role={role} />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{role.name}</span>
                   <PerfBadge perf={perf} />
+                  <span className="tabular w-12 text-right text-lg font-semibold">{fmt(perf.pct)}</span>
+                </div>
+                <PctMeter
+                  pct={perf.pct}
+                  expected={perf.inProgress ? perf.expected : undefined}
+                  color={role.color}
+                  label={`Rendimiento de ${role.name}`}
+                  className="mt-2.5"
+                />
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-subtle">
+                  <span>
+                    <Breakdown perf={perf} />
+                  </span>
+                  <Delta perf={perf} prev={prev} />
                 </div>
               </li>
             ))}

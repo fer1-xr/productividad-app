@@ -4,10 +4,11 @@ Lista de trabajo para convertir la app en un producto con suscripción para cat�
 
 ## 🚧 Bloqueantes antes de cobrar
 
-- [ ] **Contenido con licencia.** Hoy el Evangelio, Espíritu Santo, María e intenciones se leen de la API de Hozana (`lib/hozana.ts`) sin acuerdo. Opciones:
-  - Pedir un acuerdo o licencia a Hozana.
-  - Usar textos bíblicos de dominio público (p. ej. Biblia Torres Amat) y producir las reflexiones propias.
-  - Licenciar una traducción litúrgica (CEE, Biblia de Jerusalén, Biblia de América…).
+- [x] **Contenido con licencia.** Se quitó la API de Hozana. Ahora todo el contenido es propio o de dominio público:
+  - Evangelio del día: un capítulo de los Evangelios por día con la Reina-Valera 1909 (`lib/gospels.json`, generado con `scripts/build-gospels.mjs`).
+  - Espíritu Santo y María: una oración tradicional por día de la semana + un pasaje del Evangelio (`lib/devotions.ts`).
+  - Oración: intenciones fijas por día (lunes enfermos, martes difuntos, miércoles vocaciones, jueves sacerdotes, viernes conversión, sábado familias, domingo la Iglesia).
+  - [ ] Más adelante: pasar a una traducción católica (Torres Amat, de dominio público, si se consigue en formato digital limpio) y seguir el leccionario litúrgico real.
 - [ ] **Cuentas y sincronización.** Los datos viven solo en `localStorage` (`lib/store.ts`). Pasar a Supabase Auth + tablas por usuario (con RLS) para que no se pierdan al cambiar de dispositivo.
 - [x] **Nombre y marca católica.** Renombrada de "Séneca" a "Ora et Labora" (lema: *Ut in omnibus glorificetur Deus*).
   - [ ] Revisar el resto de la identidad: las máximas estoicas de `lib/stoic.ts` (cambiar por frases de santos y Padres de la Iglesia), la paleta grecorromana, el logo y el favicon.

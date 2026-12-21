@@ -127,7 +127,6 @@ export interface Note {
 export interface DailyIntention {
   id: number
   text: string
-  name: string
   progress: 0 | 1 | 2
 }
 

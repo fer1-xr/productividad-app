@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check, HeartHandshake } from 'lucide-react'
 import { Modal } from '../components/ui'
 import { useStore, type DailyIntention } from '@/lib/store'
+import { WEEKLY_INTENTIONS } from '@/lib/devotions'
 import { cn, toISODate } from '@/lib/utils'
 
 const PRAYERS = [
@@ -35,43 +36,48 @@ Amén.`,
   },
 ]
 
-type Fresh = Pick<DailyIntention, 'id' | 'text' | 'name'>
+/** Las tres intenciones del día de la semana, con ids estables para guardar el avance. */
+function intentionsFor(date: Date): Omit<DailyIntention, 'progress'>[] {
+  const weekday = date.getDay()
+  return WEEKLY_INTENTIONS[weekday].intentions.map((text, i) => ({ id: weekday * 10 + i + 1, text }))
+}
 
-export function PrayerSession({ fresh }: { fresh: Fresh[] | null }) {
+export function PrayerSession() {
   const today = toISODate()
   const prayers = useStore((s) => s.prayers)
   const { setDailyIntentions, advancePrayer } = useStore()
   const [praying, setPraying] = useState<number | null>(null)
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
 
-  // Las tres intenciones quedan fijas durante el día aunque Hozana publique nuevas
-  const stored = prayers?.date === today ? prayers.intentions : null
+  const day = WEEKLY_INTENTIONS[new Date().getDay()]
+  const fresh = useMemo(() => intentionsFor(new Date()), [today])
+  // El avance guardado vale solo si es de hoy y de estas mismas intenciones
+  const stored =
+    prayers?.date === today && prayers.intentions.length === fresh.length && prayers.intentions.every((i, n) => i.id === fresh[n].id)
+      ? prayers.intentions
+      : null
   useEffect(() => {
-    if (!stored && fresh?.length) {
-      setDailyIntentions({ date: today, intentions: fresh.map((i) => ({ ...i, progress: 0 })) })
-    }
-  }, [stored, fresh, today, setDailyIntentions])
+    if (mounted && !stored) setDailyIntentions({ date: today, intentions: fresh.map((i) => ({ ...i, progress: 0 })) })
+  }, [mounted, stored, today, fresh, setDailyIntentions])
 
-  const intentions: DailyIntention[] = stored ?? fresh?.map((i) => ({ ...i, progress: 0 as const })) ?? []
+  const intentions: DailyIntention[] = stored ?? fresh.map((i) => ({ ...i, progress: 0 as const }))
   const done = intentions.filter((i) => i.progress === 2).length
   const current = intentions.find((i) => i.id === praying)
 
-  if (!intentions.length) {
-    return (
-      <div className="card p-6 text-sm text-muted">
-        No se pudieron cargar las intenciones de hoy desde Hozana. Vuelve a intentarlo en unos minutos.
-      </div>
-    )
-  }
+  // La fecha y el avance son del dispositivo: se esperan al montar para no mostrar el día del servidor
+  if (!mounted) return <div className="card h-32 animate-pulse" aria-hidden />
 
   return (
     <>
       <section className="card mb-6 flex flex-col items-center gap-4 p-6 sm:flex-row sm:justify-between">
         <div>
-          <h2 className="text-base font-semibold">
-            {done === intentions.length ? 'Rezaste por todas las intenciones de hoy' : 'Tus velas de hoy'}
-          </h2>
+          <p className="text-xs font-semibold uppercase tracking-wide text-subtle">{day.weekday}</p>
+          <h2 className="mt-1 text-base font-semibold">{day.theme}</h2>
           <p className="mt-1 text-sm text-muted">
-            {done} de {intentions.length} intenciones rezadas
+            {done === intentions.length
+              ? 'Rezaste por todas las intenciones de hoy'
+              : `${done} de ${intentions.length} intenciones rezadas`}
           </p>
         </div>
         <div className="flex items-end gap-3" aria-hidden>
@@ -89,7 +95,6 @@ export function PrayerSession({ fresh }: { fresh: Fresh[] | null }) {
               <Candle progress={i.progress} className="h-12 shrink-0" />
             </div>
             <p className="flex-1 whitespace-pre-line text-sm leading-relaxed text-foreground">{i.text}</p>
-            <p className="mt-3 text-xs text-subtle">Pedida por {i.name}</p>
             <div className="mt-4 border-t pt-4">
               {i.progress === 2 ? (
                 <p className="flex items-center gap-1.5 text-sm font-medium text-amber-700 dark:text-amber-300">

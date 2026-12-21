@@ -1,6 +1,6 @@
-# 🏛️ Séneca
+# ✝️ Ora et Labora
 
-> *Vita, si uti scias, longa est* — La vida, si sabes usarla, es larga.
+> *Ut in omnibus glorificetur Deus* — Para que en todo sea Dios glorificado (Regla de San Benito).
 
 Una aplicación web completa diseñada para transformar tu productividad. Combina gestión de hábitos, control de finanzas, cronograma, metas y anotaciones en una sola plataforma.
 
@@ -283,4 +283,4 @@ Este proyecto está bajo la Licencia MIT. Ver `LICENSE` para más detalles.
 
 ---
 
-**¡Gracias por usar Séneca! Que tengas un excelente viaje hacia tu mejor versión.** ✨
+**¡Gracias por usar Ora et Labora! Que tengas un excelente viaje hacia tu mejor versión.** ✨

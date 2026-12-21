@@ -8,8 +8,8 @@ const display = Cinzel({ subsets: ['latin'], variable: '--font-display' })
 const serif = EB_Garamond({ subsets: ['latin'], weight: ['400', '500', '600', '700'], style: ['normal', 'italic'], variable: '--font-serif' })
 
 export const metadata: Metadata = {
-  title: 'Séneca — Vita, si uti scias, longa est',
-  description: 'Hábitos, finanzas, plan semanal, metas y notas con la disciplina de los estoicos',
+  title: 'Ora et Labora — Ut in omnibus glorificetur Deus',
+  description: 'Organiza tu vida con fe: oración diaria, hábitos, metas, finanzas y plan semanal',
 }
 
 export const viewport: Viewport = {

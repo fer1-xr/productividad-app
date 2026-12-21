@@ -27,7 +27,7 @@ function eventTimes(b: TimeBlock) {
 }
 
 function details(b: TimeBlock, role?: Role, goal?: WeeklyGoal) {
-  return [role && `Rol: ${role.name}`, goal && `Meta: ${goal.title}`, 'Plan semanal · Séneca'].filter(Boolean).join('\n')
+  return [role && `Rol: ${role.name}`, goal && `Meta: ${goal.title}`, 'Plan semanal · Ora et Labora'].filter(Boolean).join('\n')
 }
 
 export function googleCalendarUrl(b: TimeBlock, role?: Role, goal?: WeeklyGoal) {

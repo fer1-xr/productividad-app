@@ -6,7 +6,7 @@
    Design tokens (RGB triplets so Tailwind can apply opacity)
    ------------------------------------------------------------------ */
 @layer base {
-  /* Paleta "Séneca": pergamino, mármol, rojo pompeyano y bronce */
+  /* Paleta "Ora et Labora": pergamino, mármol, rojo pompeyano y bronce */
   :root {
     color-scheme: light;
     --background: 243 238 226;

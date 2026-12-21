@@ -13,7 +13,7 @@ import {
   Gauge,
   Grid2x2,
   HeartHandshake,
-  Landmark,
+  Church,
   LayoutDashboard,
   Menu,
   Moon,
@@ -93,7 +93,7 @@ function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
     <Link href="/" className={cn('flex items-center gap-2.5', collapsed ? 'mx-auto' : 'px-2')} title={`${APP_NAME} — ${APP_MOTTO}`}>
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold/50 bg-primary text-primary-foreground shadow-card">
-        <Landmark size={18} aria-hidden />
+        <Church size={18} aria-hidden />
       </span>
       {!collapsed && (
         <span className="min-w-0 leading-tight">

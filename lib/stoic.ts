@@ -1,7 +1,7 @@
 /** Nombre y lema de la app. */
-export const APP_NAME = 'Séneca'
-export const APP_MOTTO = 'Vita, si uti scias, longa est'
-export const APP_MOTTO_ES = 'La vida, si sabes usarla, es larga'
+export const APP_NAME = 'Ora et Labora'
+export const APP_MOTTO = 'Ut in omnibus glorificetur Deus'
+export const APP_MOTTO_ES = 'Para que en todo sea Dios glorificado'
 
 export interface Maxim {
   latin?: string

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { CalendarClock, CheckCircle2, CircleDashed, Download, Loader, Pencil, Plus, Quote, Target, Trash2 } from 'lucide-react'
+import { CalendarClock, CheckCircle2, Maximize2, CircleDashed, Download, Loader, Pencil, Plus, Quote, Target, Trash2 } from 'lucide-react'
 import { RoleDot } from '../components/planner-ui'
 import { Badge, EmptyState, Modal, PageHeader, Progress, Segmented, StatCard } from '../components/ui'
 import {
@@ -23,6 +23,7 @@ import { useOpenFromQuery } from '@/lib/use-open-from-query'
 import { daysLeft, GoalBody, GoalExtras } from './goal-modes'
 import { GoalForm, SmartMeter, type NewHabit } from './goal-form'
 import { MethodSteps, VisionCard } from './vision-card'
+import { GoalDetail } from './goal-detail'
 
 type Filter = 'all' | GoalType | 'completed'
 type View = 'roles' | 'list'
@@ -45,7 +46,7 @@ export default function GoalsPage() {
     const ids = newHabits.map((h) => addHabit({ name: h.name, frequency: h.frequency, description: `Para la meta: ${g.title}`, category: 'Productividad' }))
     return { ...g, habitIds: [...(g.habitIds ?? []), ...ids] }
   }
-  const [editing, setEditing] = useState<Goal | null>(null)
+  const [detail, setDetail] = useState<{ id: string; tab: 'track' | 'edit' } | null>(null)
   const [modeFilter, setModeFilter] = useState<GoalMode | 'all'>('all')
   const [open, setOpen] = useState(false)
   const [newRoleId, setNewRoleId] = useState<string | undefined>(undefined)
@@ -91,7 +92,7 @@ export default function GoalsPage() {
   const roleById = new Map(roles.map((r) => [r.id, r]))
 
   const renderCard = (g: Goal, showRole: boolean) => (
-    <GoalCard key={g.id} goal={g} roles={roles} role={g.roleId ? roleById.get(g.roleId) : undefined} showRole={showRole} onDelete={deleteGoal} onEdit={setEditing} />
+    <GoalCard key={g.id} goal={g} roles={roles} role={g.roleId ? roleById.get(g.roleId) : undefined} showRole={showRole} onDelete={deleteGoal} onOpen={(tab) => setDetail({ id: g.id, tab })} />
   )
 
   return (
@@ -214,7 +215,7 @@ export default function GoalsPage() {
         </div>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title={newRoleId && roleById.get(newRoleId) ? `Nueva meta · ${roleById.get(newRoleId)!.name}` : 'Nueva meta'}>
+      <Modal size="lg" open={open} onClose={() => setOpen(false)} title={newRoleId && roleById.get(newRoleId) ? `Nueva meta · ${roleById.get(newRoleId)!.name}` : 'Nueva meta'}>
         <GoalForm
           key={`${open}-${newRoleId ?? ''}`}
           roles={roles}
@@ -227,20 +228,7 @@ export default function GoalsPage() {
         />
       </Modal>
 
-      <Modal open={!!editing} onClose={() => setEditing(null)} title="Editar meta">
-        {editing && (
-          <GoalForm
-            key={editing.id}
-            roles={roles}
-            initial={editing}
-            onCancel={() => setEditing(null)}
-            onSubmit={(g, nh) => {
-              updateGoal(editing.id, withNewHabits(g, nh))
-              setEditing(null)
-            }}
-          />
-        )}
-      </Modal>
+      <GoalDetail goalId={detail?.id ?? null} initialTab={detail?.tab} onClose={() => setDetail(null)} withNewHabits={withNewHabits} />
     </>
   )
 }
@@ -331,14 +319,14 @@ function GoalCard({
   role,
   showRole,
   onDelete,
-  onEdit,
+  onOpen,
 }: {
   goal: Goal
   roles: Role[]
   role?: Role
   showRole: boolean
   onDelete: (id: string) => void
-  onEdit: (g: Goal) => void
+  onOpen: (tab: 'track' | 'edit') => void
 }) {
   const setGoalRole = useStore((s) => s.setGoalRole)
   const status = statusMeta[goalStatus(goal)]
@@ -361,7 +349,10 @@ function GoalCard({
           )}
         </div>
         <div className="-mr-2 -mt-1 flex shrink-0">
-          <button onClick={() => onEdit(goal)} className="btn-icon" aria-label={`Editar ${goal.title}`}>
+          <button onClick={() => onOpen('track')} className="btn-icon" aria-label={`Abrir ${goal.title} en grande`} title="Ver en grande">
+            <Maximize2 size={15} />
+          </button>
+          <button onClick={() => onOpen('edit')} className="btn-icon" aria-label={`Editar ${goal.title}`} title="Editar">
             <Pencil size={15} />
           </button>
           <button
@@ -375,8 +366,12 @@ function GoalCard({
       </div>
 
       <div className="flex items-start justify-between gap-2">
-        <h3 className="font-semibold">{goal.title}</h3>
-        <button onClick={() => onEdit(goal)} className="mt-0.5 shrink-0" title="SMART: toca para completar lo que falta">
+        <h3 className="font-semibold">
+          <button onClick={() => onOpen('track')} className="text-left hover:text-primary hover:underline">
+            {goal.title}
+          </button>
+        </h3>
+        <button onClick={() => onOpen('edit')} className="mt-0.5 shrink-0" title="SMART: toca para completar lo que falta">
           <SmartMeter check={smartCheck(goal)} size="sm" />
         </button>
       </div>

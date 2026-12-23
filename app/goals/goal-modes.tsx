@@ -209,7 +209,7 @@ function MetricSection({ goal }: { goal: Goal }) {
                   {!latest && e.amount >= 0 ? '+' : ''}
                   {fmt(e.amount)}
                 </span>
-                <button onClick={() => deleteGoalEntry(goal.id, e.id)} className="btn-icon h-6 w-6 opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100" aria-label="Eliminar registro">
+                <button onClick={() => deleteGoalEntry(goal.id, e.id)} className="btn-icon h-6 w-6 hover:text-danger [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus:opacity-100 [@media(hover:hover)]:group-hover:opacity-100" aria-label="Eliminar registro">
                   <X size={12} />
                 </button>
               </li>
@@ -244,13 +244,13 @@ function StepsSection({ goal }: { goal: Goal }) {
       <ul className="mt-2 space-y-1">
         {steps.map((st) => (
           <li key={st.id} className="group flex items-center gap-2">
-            <button onClick={() => toggleGoalStep(goal.id, st.id)} aria-pressed={st.done} className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-surface-2">
-              <span className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded border', st.done ? 'border-success bg-success text-white' : 'bg-surface')}>
+            <button onClick={() => toggleGoalStep(goal.id, st.id)} aria-pressed={st.done} className="flex min-w-0 flex-1 items-start gap-2 rounded px-1 py-0.5 text-left hover:bg-surface-2">
+              <span className={cn('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border', st.done ? 'border-success bg-success text-white' : 'bg-surface')}>
                 {st.done && <Check size={11} strokeWidth={3} />}
               </span>
-              <span className={cn('truncate text-sm', st.done && 'text-subtle line-through')}>{st.text}</span>
+              <span className={cn('break-words text-sm', st.done && 'text-subtle line-through')}>{st.text}</span>
             </button>
-            <button onClick={() => deleteGoalStep(goal.id, st.id)} className="btn-icon h-6 w-6 opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100" aria-label={`Quitar paso ${st.text}`}>
+            <button onClick={() => deleteGoalStep(goal.id, st.id)} className="btn-icon h-6 w-6 hover:text-danger [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus:opacity-100 [@media(hover:hover)]:group-hover:opacity-100" aria-label={`Quitar paso ${st.text}`}>
               <X size={12} />
             </button>
           </li>
@@ -568,7 +568,7 @@ function KeyResultRow({ kr, index, onChange, onRemove }: { kr: KeyResult; index:
         <p className="min-w-0 flex-1 text-sm font-medium leading-snug">{kr.title}</p>
         <span className={cn('tabular text-xs font-semibold', pct >= 100 ? 'text-success' : 'text-muted')}>{pct}%</span>
         {onRemove && (
-          <button onClick={() => confirm(`¿Quitar "${kr.title}"?`) && onRemove()} className="btn-icon -mr-1 -mt-1 h-6 w-6 opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100" aria-label={`Quitar resultado clave ${kr.title}`}>
+          <button onClick={() => confirm(`¿Quitar "${kr.title}"?`) && onRemove()} className="btn-icon -mr-1 -mt-1 h-6 w-6 hover:text-danger [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus:opacity-100 [@media(hover:hover)]:group-hover:opacity-100" aria-label={`Quitar resultado clave ${kr.title}`}>
             <X size={12} />
           </button>
         )}
@@ -677,9 +677,9 @@ export function krKind(unit: string, values: number[]): KeyResult['kind'] {
 /* ------------------- Extras: plan WOOP y hábitos ---------------------- */
 
 /** Plan si-entonces (WOOP) y hábitos que sostienen la meta (James Clear). */
-export function GoalExtras({ goal }: { goal: Goal }) {
+export function GoalExtras({ goal, expanded = false }: { goal: Goal; expanded?: boolean }) {
   const { habits, toggleHabit } = useStore()
-  const [showPlan, setShowPlan] = useState(false)
+  const [showPlan, setShowPlan] = useState(expanded)
   const obstacles = goal.obstacles ?? []
   const linked = (goal.habitIds ?? []).map((id) => habits.find((h) => h.id === id)).filter((h): h is NonNullable<typeof h> => !!h)
   const today = toISODate()

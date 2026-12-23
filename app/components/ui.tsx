@@ -210,12 +210,18 @@ export function Modal({
   title,
   description,
   children,
+  size = 'md',
+  autoFocus = true,
 }: {
   open: boolean
   onClose: () => void
   title: string
   description?: string
   children: ReactNode
+  /** md: formularios cortos · lg: formularios largos · xl: vista de detalle */
+  size?: 'md' | 'lg' | 'xl'
+  /** Enfocar el primer campo al abrir */
+  autoFocus?: boolean
 }) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -228,13 +234,14 @@ export function Modal({
     document.body.style.overflow = 'hidden'
     // Enfocar el primer campo
     requestAnimationFrame(() => {
-      panelRef.current?.querySelector<HTMLElement>('input, textarea, select')?.focus()
+      if (autoFocus) panelRef.current?.querySelector<HTMLElement>('input, textarea, select')?.focus()
+      else panelRef.current?.focus()
     })
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = prev
     }
-  }, [open, onClose])
+  }, [open, onClose, autoFocus])
 
   if (!open) return null
 
@@ -246,7 +253,11 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative max-h-[90vh] w-full overflow-y-auto rounded-t-2xl border bg-surface shadow-pop sm:max-w-lg sm:rounded-2xl"
+        tabIndex={-1}
+        className={cn(
+          'relative max-h-[92vh] w-full overflow-y-auto rounded-t-2xl border bg-surface shadow-pop outline-none sm:rounded-2xl',
+          size === 'md' ? 'sm:max-w-lg' : size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-5xl',
+        )}
       >
         <div className="flex items-start justify-between gap-4 border-b px-6 py-4">
           <div>

@@ -28,6 +28,7 @@ import {
 import type { Role } from '@/lib/planner'
 import { cn, toISODate, uid } from '@/lib/utils'
 import { krKind, parseDecimal, parseInteger } from './goal-modes'
+import { MeasureEditor, type MeasurePatch } from './measure-editor'
 
 const MODES: { value: GoalMode; label: string; icon: LucideIcon; example: string }[] = [
   { value: 'binary', label: 'Sí / No', icon: CheckSquare, example: 'Se logra o no: conseguir la visa, mudarme' },
@@ -91,10 +92,14 @@ export function GoalForm({
   onCancel: () => void
   roles: Role[]
   initialRoleId?: string
-  /** Si se pasa, el formulario edita esta meta (sólo datos generales) */
+  /** Si se pasa, el formulario edita esta meta */
   initial?: Goal
 }) {
   const editing = !!initial
+  // Edición de la medición actual o cambio a otra forma de medir
+  const [measurePatch, setMeasurePatch] = useState<MeasurePatch>({})
+  const [changeMode, setChangeMode] = useState(false)
+  const showCreate = !editing || changeMode
   const [roleId, setRoleId] = useState(initial?.roleId ?? initialRoleId ?? '')
   const [title, setTitle] = useState(initial?.title ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
@@ -135,7 +140,7 @@ export function GoalForm({
   const habits = useStore((s) => s.habits)
   const [error, setError] = useState('')
 
-  const smart = smartCheck({ title, description, dueDate, why, roleId: roleId || undefined, achievable, mode: editing ? initial!.mode : mode, metric: editing ? initial!.metric : undefined, steps: editing ? initial!.steps : undefined, progress: initial?.progress ?? 0 })
+  const smart = smartCheck({ title, description, dueDate, why, roleId: roleId || undefined, achievable, mode: editing && !changeMode ? initial!.mode : mode, metric: editing && !changeMode ? initial!.metric : undefined, steps: editing && !changeMode ? initial!.steps : undefined, progress: initial?.progress ?? 0 })
   const smartCount = Object.values(smart).filter(Boolean).length
 
   const preset = LEVEL_PRESETS.find((p) => p.id === presetId)!
@@ -167,15 +172,46 @@ export function GoalForm({
     }
     const pendingHabit = habitName.trim() ? [{ name: habitName.trim(), frequency: habitFreq }] : []
     const allNew = [...newHabits, ...pendingHabit]
-    if (editing) {
-      onSubmit({ ...initial!, ...base }, allNew)
+    if (editing && !changeMode) {
+      const patch: MeasurePatch = { ...measurePatch }
+      if (patch.steps) {
+        patch.steps = patch.steps.map((x) => ({ ...x, text: x.text.trim() })).filter((x) => x.text)
+        if (!patch.steps.length) return setError('La meta necesita al menos un paso.')
+      }
+      if (patch.keyResults) {
+        patch.keyResults = patch.keyResults.map((k) => ({ ...k, title: k.title.trim() })).filter((k) => k.title)
+        if (!patch.keyResults.length) return setError('El OKR necesita al menos un resultado clave.')
+        if (patch.keyResults.some((k) => k.target === k.start)) return setError('Cada resultado clave necesita una meta distinta del valor inicial.')
+      }
+      if (patch.metric && patch.metric.target === patch.metric.start) return setError('La meta tiene que ser distinta del valor inicial.')
+      onSubmit({ ...initial!, ...base, ...patch }, allNew)
       return
     }
+    /** Al cambiar de forma de medir se descartan los datos de la forma anterior */
+    const emit = (g: Omit<Goal, 'id'>) =>
+      onSubmit(
+        editing
+          ? {
+              ...initial!,
+              metric: undefined,
+              steps: undefined,
+              frequency: undefined,
+              levels: undefined,
+              streak: undefined,
+              keyResults: undefined,
+              done: undefined,
+              doneDate: undefined,
+              ...g,
+              createdAt: g.mode === 'frequency' ? toISODate() : initial!.createdAt ?? g.createdAt,
+            }
+          : g,
+        allNew,
+      )
     const common = { ...base, progress: 0, createdAt: toISODate() }
 
     switch (mode) {
       case 'binary':
-        return onSubmit({ ...common, mode, done: false }, allNew)
+        return emit({ ...common, mode, done: false })
       case 'metric': {
         const t = parse(target)
         const s = parse(start)
@@ -183,7 +219,7 @@ export function GoalForm({
         if (t === s) return setError('La meta tiene que ser distinta del valor actual.')
         // Bajar un valor sólo tiene sentido anotando el valor actual
         const trk = t < s ? 'latest' : tracking
-        return onSubmit({ ...common, mode, metric: { kind, tracking: trk, target: t, start: s, unit: unit.trim(), entries: [] } }, allNew)
+        return emit({ ...common, mode, metric: { kind, tracking: trk, target: t, start: s, unit: unit.trim(), entries: [] } })
       }
       case 'okr': {
         const list: KeyResult[] = krs
@@ -196,32 +232,32 @@ export function GoalForm({
           })
         if (list.length < 2) return setError('Un OKR necesita al menos 2 resultados clave con meta.')
         if (list.some((k) => k.target === k.start)) return setError('Cada resultado clave necesita una meta distinta del valor inicial.')
-        return onSubmit({ ...common, mode, keyResults: list }, allNew)
+        return emit({ ...common, mode, keyResults: list })
       }
       case 'steps': {
         const steps = stepsText.split('\n').map((t) => t.trim()).filter(Boolean).map((text) => ({ id: uid(), text, done: false }))
         if (!steps.length) return setError('Escribe al menos un paso.')
-        return onSubmit({ ...common, mode, steps }, allNew)
+        return emit({ ...common, mode, steps })
       }
       case 'frequency': {
         const n = parseInteger(times)
         if (n < 1) return setError('Indica cuántas veces.')
-        return onSubmit({ ...common, mode, frequency: { times: n, period, checkins: [] } }, allNew)
+        return emit({ ...common, mode, frequency: { times: n, period, checkins: [] } })
       }
       case 'levels': {
         if (levelList.length < 2) return setError('La escala necesita al menos 2 niveles.')
         const st = Math.min(levelStart, levelList.length - 1)
         const tg = Math.min(levelTarget, levelList.length - 1)
         if (tg <= st) return setError('El nivel meta tiene que estar por encima del nivel actual.')
-        return onSubmit({ ...common, mode, levels: { levels: levelList, start: st, target: tg, current: st, history: [] } }, allNew)
+        return emit({ ...common, mode, levels: { levels: levelList, start: st, target: tg, current: st, history: [] } })
       }
       case 'streak': {
         const n = parseInteger(streakDays)
         if (n < 1) return setError('Indica cuántos días.')
-        return onSubmit({ ...common, mode, streak: { targetDays: n, startDate: streakFrom, resets: [] } }, allNew)
+        return emit({ ...common, mode, streak: { targetDays: n, startDate: streakFrom, resets: [] } })
       }
       default:
-        return onSubmit({ ...common, mode: 'manual' }, allNew)
+        return emit({ ...common, mode: 'manual' })
     }
   }
 
@@ -229,7 +265,7 @@ export function GoalForm({
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      {!editing && (
+      {showCreate && (
         <fieldset>
           <legend className="label">¿Cómo vas a medir esta meta?</legend>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -274,15 +310,35 @@ export function GoalForm({
         </Field>
       </div>
 
+      {editing && (
+        <section className="space-y-3 rounded-xl border p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">{changeMode ? 'Nueva forma de medir' : 'Medición'}</h3>
+            <button
+              type="button"
+              onClick={() => {
+                if (!changeMode && !confirm('Al cambiar la forma de medir se pierde el avance registrado con la forma actual (pasos, registros, rachas…). ¿Continuar?')) return
+                setChangeMode((v) => !v)
+                setError('')
+              }}
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              {changeMode ? 'Volver a la forma actual' : 'Cambiar forma de medir'}
+            </button>
+          </div>
+          {!changeMode && <MeasureEditor goal={initial!} patch={measurePatch} onChange={setMeasurePatch} />}
+        </section>
+      )}
+
       {/* --------------------- Campos según la forma de medir --------------------- */}
-      {!editing && mode === 'binary' && (
+      {showCreate && mode === 'binary' && (
         <p className="rounded-lg bg-surface-2 p-3 text-xs text-muted">
           Se marca como <strong>lograda</strong> o <strong>no lograda</strong>. Tip: en la descripción escribe cómo sabrás que la cumpliste (ej. «aprobar el examen
           B2» o «mantener una reunión en inglés sin ayuda»).
         </p>
       )}
 
-      {!editing && mode === 'metric' && (
+      {showCreate && mode === 'metric' && (
         <>
           <fieldset>
             <legend className="label">Tipo de cantidad</legend>
@@ -353,7 +409,7 @@ export function GoalForm({
         </>
       )}
 
-      {!editing && mode === 'levels' && (
+      {showCreate && mode === 'levels' && (
         <>
           <Field label="Escala">
             <select className="input" value={presetId} onChange={(e) => choosePreset(e.target.value)}>
@@ -394,7 +450,7 @@ export function GoalForm({
         </>
       )}
 
-      {!editing && mode === 'frequency' && (
+      {showCreate && mode === 'frequency' && (
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Cuántas veces">
             <input className="input tabular" inputMode="numeric" value={times} onChange={(e) => setTimes(e.target.value)} placeholder="3" />
@@ -412,7 +468,7 @@ export function GoalForm({
         </div>
       )}
 
-      {!editing && mode === 'streak' && (
+      {showCreate && mode === 'streak' && (
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Días seguidos">
             <input className="input tabular" inputMode="numeric" value={streakDays} onChange={(e) => setStreakDays(e.target.value)} placeholder="30" />
@@ -424,13 +480,13 @@ export function GoalForm({
         </div>
       )}
 
-      {!editing && mode === 'steps' && (
+      {showCreate && mode === 'steps' && (
         <Field label="Pasos (uno por línea)">
           <textarea className="input" rows={4} value={stepsText} onChange={(e) => setStepsText(e.target.value)} placeholder={'Inscribirme al curso\nTerminar módulo 1\nRendir el examen'} />
         </Field>
       )}
 
-      {!editing && mode === 'okr' && (
+      {showCreate && mode === 'okr' && (
         <fieldset className="space-y-2">
           <legend className="label">Resultados clave (2 a 5): ¿qué números demuestran que lo lograste?</legend>
           {krs.map((k, i) => (

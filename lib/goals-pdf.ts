@@ -12,6 +12,7 @@ import {
   goalMode,
   goalStatus,
   keyResultProgress,
+  rulesStats,
   smartCheck,
   EMPTY_VISION,
   type Habit,
@@ -219,6 +220,19 @@ export async function downloadGoalsPdf(goals: Goal[], roles: Role[], extra: { ha
         case 'levels': {
           const l = g.levels!
           detail(`Nivel actual: ${l.levels[l.current]} · inicio: ${l.levels[l.start]} · meta: ${l.levels[l.target]}`)
+          break
+        }
+        case 'rules': {
+          const r = g.rules!
+          const st = rulesStats(r)
+          detail(
+            `Práctica: ${Math.round(st.practice * 10) / 10} de ${r.targetDays} días · cumplimiento ${st.compliance === null ? 'sin datos' : st.compliance + '%'} · días perfectos seguidos: ${st.streak}`,
+          )
+          text('Reglas:', M + 4, 9.5, { bold: true })
+          for (const [i, pr] of st.perRule.entries()) {
+            text(`${i + 1}. ${pr.rule.text}${pr.pct === null ? '' : `  (${pr.pct}% cumplida)`}`, M + 8, 9.5)
+          }
+          y += 1
           break
         }
         case 'okr': {

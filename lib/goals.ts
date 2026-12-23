@@ -10,6 +10,8 @@
  *  - levels    Niveles: avanzar en una escala ordenada (Inglés A2 → B2).
  *  - streak    Racha: N días seguidos haciendo / evitando algo (30 días sin azúcar).
  *  - okr       Objetivo + 2 a 5 resultados clave medibles (método OKR).
+ *  - rules     Práctica de una virtud: reglas de conducta que se revisan cada día
+ *              (examen diario: cumplí / fallé), con N días de práctica como meta.
  *  - manual    Porcentaje estimado a mano.
  *
  * Además, cualquier meta puede llevar:
@@ -22,7 +24,7 @@ import { addDaysISO, parseISODate, toISODate } from './utils'
 /** Plazo: periodos de calendario (semanal, mensual, anual) u horizonte (corto, mediano, largo plazo) */
 export type GoalType = 'weekly' | 'monthly' | 'annual' | 'short' | 'medium' | 'long'
 export type Priority = 'low' | 'medium' | 'high'
-export type GoalMode = 'binary' | 'metric' | 'okr' | 'steps' | 'frequency' | 'levels' | 'streak' | 'manual'
+export type GoalMode = 'binary' | 'metric' | 'okr' | 'rules' | 'steps' | 'frequency' | 'levels' | 'streak' | 'manual'
 
 export interface Goal {
   id: string
@@ -48,6 +50,8 @@ export interface Goal {
   frequency?: GoalFrequency
   levels?: GoalLevels
   streak?: GoalStreak
+  /** Virtud: reglas de conducta y su examen diario */
+  rules?: GoalRules
   /** OKR: resultados clave que demuestran que se alcanzó el objetivo */
   keyResults?: KeyResult[]
   /** SMART (A): la persona confirmó que es realista con su tiempo y recursos */
@@ -66,6 +70,19 @@ export interface KeyResult {
   current: number
   unit: string
   kind: MetricKind
+}
+
+export interface GoalRule {
+  id: string
+  text: string
+}
+
+export interface GoalRules {
+  rules: GoalRule[]
+  /** Días de práctica que se proponen (ej. 30) */
+  targetDays: number
+  /** Examen diario: fecha → id de regla → true (cumplí) / false (fallé). Sin dato = sin revisar */
+  log: Record<string, Record<string, boolean>>
 }
 
 export interface GoalObstacle {
@@ -281,6 +298,85 @@ export function keyResultProgress(kr: KeyResult) {
   return clamp(((kr.current - kr.start) / span) * 100)
 }
 
+/* ------------------------- Reglas (virtudes) ------------------------ */
+
+export function rulesStats(r: GoalRules, today = toISODate()) {
+  const ids = new Set(r.rules.map((x) => x.id))
+  const n = r.rules.length
+  const days = Object.keys(r.log).sort()
+  let kept = 0
+  let broken = 0
+  let practice = 0 // suma de cumplimiento diario (1 = día perfecto)
+  const daily = new Map<string, { kept: number; broken: number }>()
+  for (const d of days) {
+    let k = 0
+    let b = 0
+    for (const [id, v] of Object.entries(r.log[d])) {
+      if (!ids.has(id)) continue
+      if (v) k++
+      else b++
+    }
+    if (k + b === 0) continue
+    daily.set(d, { kept: k, broken: b })
+    kept += k
+    broken += b
+    practice += n ? k / n : 0
+  }
+  const perfect = (d: string) => {
+    const x = daily.get(d)
+    return !!x && x.kept === n && n > 0
+  }
+  // Racha de días perfectos que termina hoy (o ayer si hoy aún no se revisó)
+  let streak = 0
+  let cursor = daily.has(today) ? today : addDaysISO(today, -1)
+  while (perfect(cursor)) {
+    streak++
+    cursor = addDaysISO(cursor, -1)
+  }
+  const perRule = r.rules.map((rule) => {
+    let k = 0
+    let t = 0
+    for (const d of days) {
+      const v = r.log[d][rule.id]
+      if (v === undefined) continue
+      t++
+      if (v) k++
+    }
+    return { rule, kept: k, total: t, pct: t ? Math.round((k / t) * 100) : null }
+  })
+  return {
+    reviewedDays: daily.size,
+    perfectDays: [...daily.keys()].filter(perfect).length,
+    compliance: kept + broken ? Math.round((kept / (kept + broken)) * 100) : null,
+    practice,
+    streak,
+    daily,
+    perRule,
+  }
+}
+
+/** Virtudes con reglas sugeridas para empezar */
+export const VIRTUE_PRESETS: { name: string; rules: string[] }[] = [
+  { name: 'Paciencia', rules: ['No levantar la voz', 'Escuchar hasta el final antes de responder', 'Ante una molestia, rezar un Ave María antes de reaccionar'] },
+  { name: 'Humildad', rules: ['No hablar de mis logros si no me preguntan', 'Reconocer mis errores enseguida', 'Agradecer cada corrección sin justificarme'] },
+  { name: 'Caridad', rules: ['Hacer un favor concreto al día sin que me lo pidan', 'No criticar a nadie que no esté presente', 'Rezar por quien me cuesta tratar'] },
+  { name: 'Templanza', rules: ['Nada de comer entre horas', 'Sin pantallas después de las 22:00', 'Servirme una sola porción'] },
+  { name: 'Diligencia', rules: ['Levantarme a la primera alarma', 'Empezar por la tarea más difícil', 'No posponer lo que toma menos de 2 minutos'] },
+  { name: 'Fortaleza', rules: ['Cumplir lo que decidí aunque no tenga ganas', 'Ofrecer una pequeña mortificación al día', 'Decir la verdad aunque cueste'] },
+  { name: 'Prudencia', rules: ['Pedir consejo antes de una decisión importante', 'No decidir en caliente: esperar un día', 'Hacer examen de conciencia cada noche'] },
+  { name: 'Justicia', rules: ['Llegar puntual a mis compromisos', 'Pagar lo que debo en fecha', 'Cumplir con mi trabajo aunque nadie me controle'] },
+  { name: 'Castidad', rules: ['Guardar la vista', 'Evitar contenidos que me alejan de Dios', 'Si caigo, confesarme cuanto antes'] },
+  { name: 'Generosidad', rules: ['Dar algo de mi tiempo cada día a quien lo necesite', 'Compartir sin esperar nada a cambio', 'Separar mi diezmo o limosna al cobrar'] },
+  { name: 'Alegría', rules: ['No quejarme', 'Sonreír al saludar', 'Agradecer a Dios tres cosas cada noche'] },
+  { name: 'Obediencia', rules: ['Hacer lo que me piden a la primera', 'No discutir las indicaciones razonables', 'Cumplir el plan de vida que me propuse'] },
+]
+
+/** ¿El título parece una virtud? (para sugerir convertir pasos en reglas) */
+export function looksLikeVirtue(title: string) {
+  const t = title.toLowerCase()
+  return /virtud|practicar|vivir la|crecer en/.test(t) || VIRTUE_PRESETS.some((v) => t.includes(v.name.toLowerCase()))
+}
+
 /* ----------------------------- SMART ------------------------------ */
 
 export type SmartKey = 'S' | 'M' | 'A' | 'R' | 'T'
@@ -329,6 +425,10 @@ export function computeProgress(g: Goal, today = toISODate()): number {
       const l = g.levels!
       const span = l.target - l.start
       return span <= 0 ? (l.current >= l.target ? 100 : 0) : clamp(((l.current - l.start) / span) * 100)
+    }
+    case 'rules': {
+      const r = g.rules!
+      return clamp((rulesStats(r, today).practice / Math.max(1, r.targetDays)) * 100)
     }
     case 'okr': {
       const krs = g.keyResults ?? []
@@ -403,6 +503,7 @@ export const GOAL_MODE_LABEL: Record<GoalMode, string> = {
   binary: 'Sí / No',
   metric: 'Número',
   okr: 'OKR',
+  rules: 'Reglas',
   steps: 'Pasos',
   frequency: 'Frecuencia',
   levels: 'Niveles',

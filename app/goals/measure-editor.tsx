@@ -7,11 +7,11 @@
  */
 import { ArrowDown, ArrowUp, Check, Plus, Trash2 } from 'lucide-react'
 import { Field } from '../components/ui'
-import { goalMode, PERIOD_LABEL, type FrequencyPeriod, type Goal, type GoalStep, type KeyResult } from '@/lib/store'
+import { goalMode, PERIOD_LABEL, type FrequencyPeriod, type Goal, type GoalRule, type GoalStep, type KeyResult } from '@/lib/store'
 import { cn, formatAmount, toISODate, uid } from '@/lib/utils'
 import { krKind, parseDecimal } from './goal-modes'
 
-export type MeasurePatch = Partial<Pick<Goal, 'steps' | 'keyResults' | 'metric' | 'frequency' | 'streak' | 'levels'>>
+export type MeasurePatch = Partial<Pick<Goal, 'steps' | 'keyResults' | 'metric' | 'frequency' | 'streak' | 'levels' | 'rules'>>
 
 const num = (n: number) => String(n).replace('.', ',')
 
@@ -20,6 +20,18 @@ export function MeasureEditor({ goal, patch, onChange }: { goal: Goal; patch: Me
   switch (goalMode(goal)) {
     case 'steps':
       return <StepsEditor steps={g.steps ?? []} onChange={(steps) => onChange({ ...patch, steps })} />
+    case 'rules': {
+      const r = g.rules!
+      return (
+        <div className="space-y-4">
+          <RulesEditor rules={r.rules} onChange={(rules) => onChange({ ...patch, rules: { ...r, rules } })} />
+          <Field label="Días de práctica">
+            <input className="input tabular sm:max-w-[10rem]" inputMode="numeric" defaultValue={r.targetDays} onChange={(e) => onChange({ ...patch, rules: { ...r, targetDays: Math.max(1, parseInt(e.target.value, 10) || 1) } })} />
+          </Field>
+          <p className="text-xs text-subtle">El historial del examen diario se conserva. Si borras una regla, sus marcas dejan de contar.</p>
+        </div>
+      )
+    }
     case 'okr':
       return <KeyResultsEditor krs={g.keyResults ?? []} onChange={(keyResults) => onChange({ ...patch, keyResults })} />
     case 'metric': {
@@ -163,6 +175,51 @@ export function StepsEditor({ steps, onChange }: { steps: GoalStep[]; onChange: 
       </ol>
       <button type="button" onClick={() => onChange([...steps, { id: uid(), text: '', done: false }])} className="btn-secondary w-full py-1.5 text-sm">
         <Plus size={14} /> Añadir paso
+      </button>
+    </div>
+  )
+}
+
+/* ------------------------------- Reglas ------------------------------ */
+
+function RulesEditor({ rules, onChange }: { rules: GoalRule[]; onChange: (r: GoalRule[]) => void }) {
+  const move = (i: number, d: number) => {
+    const j = i + d
+    if (j < 0 || j >= rules.length) return
+    const next = [...rules]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    onChange(next)
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-subtle">Reglas concretas que revisas cada día. Edita el texto o cambia el orden.</p>
+      <ol className="space-y-2">
+        {rules.map((rule, i) => (
+          <li key={rule.id} className="flex items-start gap-2 rounded-lg border p-2">
+            <span className="mt-2 w-5 shrink-0 text-center text-xs tabular text-subtle">{i + 1}</span>
+            <textarea
+              rows={1}
+              className="input min-h-[2.25rem] min-w-0 flex-1 resize-y py-1.5 text-sm"
+              value={rule.text}
+              onChange={(e) => onChange(rules.map((x) => (x.id === rule.id ? { ...x, text: e.target.value } : x)))}
+              aria-label={`Texto de la regla ${i + 1}`}
+            />
+            <div className="flex shrink-0">
+              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="btn-icon h-8 w-7 sm:w-8" aria-label={`Subir regla ${i + 1}`}>
+                <ArrowUp size={14} />
+              </button>
+              <button type="button" onClick={() => move(i, 1)} disabled={i === rules.length - 1} className="btn-icon h-8 w-7 sm:w-8" aria-label={`Bajar regla ${i + 1}`}>
+                <ArrowDown size={14} />
+              </button>
+              <button type="button" onClick={() => onChange(rules.filter((x) => x.id !== rule.id))} className="btn-icon h-8 w-7 hover:text-danger sm:w-8" aria-label={`Eliminar regla ${i + 1}`}>
+                <Trash2 size={14} />
+              </button>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <button type="button" onClick={() => onChange([...rules, { id: uid(), text: '' }])} className="btn-secondary w-full py-1.5 text-sm">
+        <Plus size={14} /> Añadir regla
       </button>
     </div>
   )

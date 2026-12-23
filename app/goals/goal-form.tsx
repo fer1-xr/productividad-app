@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { BarChart3, CheckSquare, Crosshair, Flame, GraduationCap, ListChecks, Percent, Plus, Repeat, ShieldAlert, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, CheckSquare, Crosshair, ScrollText, Flame, GraduationCap, ListChecks, Percent, Plus, Repeat, ShieldAlert, Sparkles, X, type LucideIcon } from 'lucide-react'
 import { Field, FormActions, Segmented } from '../components/ui'
 import {
   GOAL_TYPE_HINT,
@@ -11,6 +11,7 @@ import {
   PERIOD_LABEL,
   PRIORITY_LABEL,
   SMART_INFO,
+  VIRTUE_PRESETS,
   smartCheck,
   FREQUENCY_LABEL,
   useStore,
@@ -34,6 +35,7 @@ const MODES: { value: GoalMode; label: string; icon: LucideIcon; example: string
   { value: 'binary', label: 'Sí / No', icon: CheckSquare, example: 'Se logra o no: conseguir la visa, mudarme' },
   { value: 'metric', label: 'Número', icon: BarChart3, example: '45 clientes, ahorrar 3.000.000, bajar a 80 kg' },
   { value: 'okr', label: 'OKR', icon: Crosshair, example: 'Un objetivo con 2 a 5 resultados clave' },
+  { value: 'rules', label: 'Reglas', icon: ScrollText, example: 'Virtudes: paciencia = no levantar la voz…' },
   { value: 'levels', label: 'Niveles', icon: GraduationCap, example: 'Inglés de A2 a B2, cinturón negro' },
   { value: 'frequency', label: 'Frecuencia', icon: Repeat, example: 'Gimnasio 3 veces por semana' },
   { value: 'streak', label: 'Racha', icon: Flame, example: '30 días seguidos sin azúcar' },
@@ -45,6 +47,7 @@ const TITLE_PLACEHOLDER: Record<GoalMode, string> = {
   binary: 'Ej: Aprender inglés',
   metric: 'Ej: Alcanzar 45 clientes',
   okr: 'Ej: Consolidar mi estudio contable',
+  rules: 'Ej: Practicar la paciencia',
   levels: 'Ej: Aprender inglés',
   frequency: 'Ej: Ir al gimnasio',
   streak: 'Ej: 30 días sin redes sociales',
@@ -128,6 +131,10 @@ export function GoalForm({
   // Racha
   const [streakDays, setStreakDays] = useState('30')
   const [streakFrom, setStreakFrom] = useState(toISODate())
+  // Reglas (virtud). Al cambiar desde pasos, los pasos se proponen como reglas.
+  const [virtue, setVirtue] = useState('')
+  const [rulesText, setRulesText] = useState((initial?.steps ?? []).map((x) => x.text).join('\n'))
+  const [rulesDays, setRulesDays] = useState('30')
   // OKR
   const [krs, setKrs] = useState<KrDraft[]>([emptyKr(), emptyKr()])
   // SMART (A) · WOOP · Hábitos
@@ -184,6 +191,11 @@ export function GoalForm({
         if (patch.keyResults.some((k) => k.target === k.start)) return setError('Cada resultado clave necesita una meta distinta del valor inicial.')
       }
       if (patch.metric && patch.metric.target === patch.metric.start) return setError('La meta tiene que ser distinta del valor inicial.')
+      if (patch.rules) {
+        const rules = patch.rules.rules.map((x) => ({ ...x, text: x.text.trim() })).filter((x) => x.text)
+        if (!rules.length) return setError('La virtud necesita al menos una regla.')
+        patch.rules = { ...patch.rules, rules }
+      }
       onSubmit({ ...initial!, ...base, ...patch }, allNew)
       return
     }
@@ -199,6 +211,7 @@ export function GoalForm({
               levels: undefined,
               streak: undefined,
               keyResults: undefined,
+              rules: undefined,
               done: undefined,
               doneDate: undefined,
               ...g,
@@ -233,6 +246,13 @@ export function GoalForm({
         if (list.length < 2) return setError('Un OKR necesita al menos 2 resultados clave con meta.')
         if (list.some((k) => k.target === k.start)) return setError('Cada resultado clave necesita una meta distinta del valor inicial.')
         return emit({ ...common, mode, keyResults: list })
+      }
+      case 'rules': {
+        const rules = rulesText.split('\n').map((t) => t.trim()).filter(Boolean).map((text) => ({ id: uid(), text }))
+        if (!rules.length) return setError('Escribe al menos una regla.')
+        const days = parseInteger(rulesDays)
+        if (days < 1) return setError('Indica cuántos días vas a practicar.')
+        return emit({ ...common, mode, rules: { rules, targetDays: days, log: {} } })
       }
       case 'steps': {
         const steps = stepsText.split('\n').map((t) => t.trim()).filter(Boolean).map((text) => ({ id: uid(), text, done: false }))
@@ -477,6 +497,42 @@ export function GoalForm({
             <input className="input" type="date" value={streakFrom} onChange={(e) => setStreakFrom(e.target.value)} max={toISODate()} />
           </Field>
           <p className="text-xs text-subtle sm:col-span-2">Los días suman solos. Si un día fallas, reinicias la racha (tu mejor racha queda guardada).</p>
+        </div>
+      )}
+
+      {showCreate && mode === 'rules' && (
+        <div className="space-y-4">
+          <p className="rounded-lg bg-surface-2 p-3 text-xs text-muted">
+            Una virtud no se termina: se <strong>practica</strong>. Define 2 a 5 reglas concretas y cada día (o cada noche, en tu examen) marca si las cumpliste.
+          </p>
+          <Field label="Virtud (opcional: carga reglas sugeridas)">
+            <select
+              className="input"
+              value={virtue}
+              onChange={(e) => {
+                const v = VIRTUE_PRESETS.find((x) => x.name === e.target.value)
+                setVirtue(e.target.value)
+                if (!v) return
+                if (!title.trim() || VIRTUE_PRESETS.some((x) => title === `Practicar la ${x.name.toLowerCase()}` || title === `Practicar la virtud de la ${x.name.toLowerCase()}`))
+                  setTitle(`Practicar la ${v.name.toLowerCase()}`)
+                setRulesText(v.rules.join('\n'))
+              }}
+            >
+              <option value="">Elegir una virtud…</option>
+              {VIRTUE_PRESETS.map((v) => (
+                <option key={v.name} value={v.name}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Reglas (una por línea)">
+            <textarea className="input" rows={4} value={rulesText} onChange={(e) => setRulesText(e.target.value)} placeholder={'No levantar la voz\nEscuchar hasta el final antes de responder\nRezar un Ave María antes de reaccionar'} />
+          </Field>
+          <Field label="Días de práctica">
+            <input className="input tabular sm:max-w-[10rem]" inputMode="numeric" value={rulesDays} onChange={(e) => setRulesDays(e.target.value)} placeholder="30" />
+          </Field>
+          <p className="text-xs text-subtle">El progreso suma cada día según cuántas reglas cumpliste: un día con 2 de 3 reglas cuenta como 0,67 días de práctica.</p>
         </div>
       )}
 

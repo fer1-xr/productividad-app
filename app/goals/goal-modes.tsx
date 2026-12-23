@@ -11,6 +11,8 @@ import {
   goalMode,
   habitStreak,
   keyResultProgress,
+  looksLikeVirtue,
+  rulesStats,
   metricCurrent,
   metricDecreasing,
   metricKind,
@@ -50,6 +52,8 @@ export function GoalBody({ goal }: { goal: Goal }) {
       return <MetricSection goal={goal} />
     case 'okr':
       return <OkrSection goal={goal} />
+    case 'rules':
+      return <RulesSection goal={goal} />
     case 'steps':
       return <StepsSection goal={goal} />
     case 'frequency':
@@ -257,6 +261,30 @@ function StepsSection({ goal }: { goal: Goal }) {
         ))}
       </ul>
       <AddStepInline goalId={goal.id} label="Añadir paso" />
+      {looksLikeVirtue(goal.title) && <ConvertToRules goal={goal} />}
+    </div>
+  )
+}
+
+/** Una virtud se practica cada día: ofrecer pasar sus pasos a reglas. */
+function ConvertToRules({ goal }: { goal: Goal }) {
+  const updateGoal = useStore((s) => s.updateGoal)
+  return (
+    <div className="mt-3 rounded-lg border border-gold/40 bg-gold/5 p-2.5 text-xs">
+      <p className="text-muted">¿Es la práctica de una virtud? Las virtudes se viven cada día con <strong>reglas</strong>, no se terminan como pasos.</p>
+      <button
+        onClick={() => {
+          if (!confirm('Cada paso se convertirá en una regla que revisarás a diario. ¿Convertir?')) return
+          updateGoal(goal.id, (g) => ({
+            mode: 'rules',
+            rules: { rules: (g.steps ?? []).map((st) => ({ id: st.id, text: st.text })), targetDays: 30, log: {} },
+            steps: undefined,
+          }))
+        }}
+        className="mt-1.5 font-semibold text-primary hover:underline"
+      >
+        Convertir pasos en reglas →
+      </button>
     </div>
   )
 }
@@ -744,6 +772,155 @@ export function GoalExtras({ goal, expanded = false }: { goal: Goal; expanded?: 
               ))}
             </ul>
           )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ------------------------ Reglas (virtudes) ------------------------ */
+
+function RulesSection({ goal }: { goal: Goal }) {
+  const updateGoal = useStore((s) => s.updateGoal)
+  const r = goal.rules!
+  const today = toISODate()
+  const [day, setDay] = useState(today)
+  const st = rulesStats(r, today)
+  const entry = r.log[day] ?? {}
+  const keptDay = r.rules.filter((x) => entry[x.id] === true).length
+  const reviewedDay = r.rules.filter((x) => entry[x.id] !== undefined).length
+
+  const mark = (ruleId: string, value: boolean) =>
+    updateGoal(goal.id, (g) => {
+      const log = { ...g.rules!.log }
+      const dayLog = { ...(log[day] ?? {}) }
+      if (dayLog[ruleId] === value) delete dayLog[ruleId]
+      else dayLog[ruleId] = value
+      if (Object.keys(dayLog).length) log[day] = dayLog
+      else delete log[day]
+      return { rules: { ...g.rules!, log } }
+    })
+  const markAll = () =>
+    updateGoal(goal.id, (g) => ({ rules: { ...g.rules!, log: { ...g.rules!.log, [day]: Object.fromEntries(g.rules!.rules.map((x) => [x.id, true])) } } }))
+
+  const days = Array.from({ length: 14 }, (_, i) => addDaysISO(today, i - 13))
+
+  return (
+    <div>
+      <Progress value={goal.progress} label={`Progreso de ${goal.title}`} />
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg bg-surface-2 px-2 py-2">
+          <p className="text-[11px] text-subtle">Días de práctica</p>
+          <p className="tabular text-sm font-semibold">
+            {Math.round(st.practice * 10) / 10} / {r.targetDays}
+          </p>
+        </div>
+        <div className="rounded-lg bg-surface-2 px-2 py-2">
+          <p className="text-[11px] text-subtle">Cumplimiento</p>
+          <p className="tabular text-sm font-semibold">{st.compliance === null ? '—' : `${st.compliance}%`}</p>
+        </div>
+        <div className="rounded-lg bg-surface-2 px-2 py-2">
+          <p className="text-[11px] text-subtle">Días perfectos</p>
+          <p className="tabular flex items-center justify-center gap-1 text-sm font-semibold">
+            {st.streak > 0 && <Flame size={13} className="text-warning" />}
+            {st.streak} {st.streak === 1 ? 'seguido' : 'seguidos'}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-muted">Examen de {day === today ? 'hoy' : 'ayer'}</p>
+        <div className="flex rounded-md border p-0.5 text-[11px]" role="tablist" aria-label="Día a revisar">
+          {[
+            [today, 'Hoy'],
+            [addDaysISO(today, -1), 'Ayer'],
+          ].map(([d, label]) => (
+            <button key={d} role="tab" aria-selected={day === d} onClick={() => setDay(d)} className={cn('rounded px-2 py-0.5', day === d ? 'bg-primary text-white' : 'text-muted hover:bg-surface-2')}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ul className="mt-2 space-y-1.5">
+        {r.rules.map((rule, i) => {
+          const v = entry[rule.id]
+          return (
+            <li key={rule.id} className={cn('flex items-start gap-2 rounded-lg border p-2', v === true && 'border-success/40 bg-success/5', v === false && 'border-danger/40 bg-danger/5')}>
+              <span className="mt-0.5 w-4 shrink-0 text-center text-[11px] tabular text-subtle">{i + 1}</span>
+              <span className="min-w-0 flex-1 break-words text-sm">{rule.text}</span>
+              <div className="flex shrink-0 gap-1">
+                <button
+                  onClick={() => mark(rule.id, true)}
+                  aria-pressed={v === true}
+                  aria-label={`Cumplí: ${rule.text}`}
+                  title="Cumplí"
+                  className={cn('flex h-7 w-7 items-center justify-center rounded-md border', v === true ? 'border-success bg-success text-white' : 'text-subtle hover:border-success hover:text-success')}
+                >
+                  <Check size={14} strokeWidth={3} />
+                </button>
+                <button
+                  onClick={() => mark(rule.id, false)}
+                  aria-pressed={v === false}
+                  aria-label={`Fallé: ${rule.text}`}
+                  title="Fallé"
+                  className={cn('flex h-7 w-7 items-center justify-center rounded-md border', v === false ? 'border-danger bg-danger text-white' : 'text-subtle hover:border-danger hover:text-danger')}
+                >
+                  <X size={14} strokeWidth={3} />
+                </button>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      <div className="mt-2 flex items-center justify-between text-xs">
+        <span className="text-subtle">
+          {reviewedDay === 0 ? 'Sin revisar' : `${keptDay} de ${r.rules.length} cumplidas`}
+          {reviewedDay > 0 && reviewedDay < r.rules.length && ` · ${r.rules.length - reviewedDay === 1 ? 'falta 1' : `faltan ${r.rules.length - reviewedDay}`} por revisar`}
+        </span>
+        {keptDay < r.rules.length && (
+          <button onClick={markAll} className="font-medium text-primary hover:underline">
+            Cumplí todas
+          </button>
+        )}
+      </div>
+
+      <div className="mt-4">
+        <p className="mb-1 text-[11px] text-subtle">Últimos 14 días</p>
+        <div className="grid gap-1" style={{ gridTemplateColumns: 'repeat(14, minmax(0, 1fr))' }}>
+          {days.map((d) => {
+            const x = st.daily.get(d)
+            const pct = x && r.rules.length ? x.kept / r.rules.length : null
+            return (
+              <span
+                key={d}
+                title={`${formatDate(d, { weekday: 'short', day: 'numeric', month: 'short' })}: ${pct === null ? 'sin revisar' : `${Math.round(pct * 100)}%`}`}
+                className={cn(
+                  'h-5 rounded-sm border',
+                  pct === null ? 'bg-surface' : pct >= 1 ? 'border-success bg-success' : pct >= 0.5 ? 'border-success/60 bg-success/50' : pct > 0 ? 'border-warning/60 bg-warning/40' : 'border-danger/60 bg-danger/40',
+                  d === today && 'ring-1 ring-primary',
+                )}
+              />
+            )
+          })}
+        </div>
+      </div>
+
+      {st.reviewedDays > 0 && (
+        <div className="mt-4">
+          <p className="mb-1.5 text-[11px] text-subtle">Cumplimiento por regla</p>
+          <ul className="space-y-1.5">
+            {st.perRule.map(({ rule, pct, total }) => (
+              <li key={rule.id} className="text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="truncate text-muted">{rule.text}</span>
+                  <span className="tabular shrink-0 font-medium">{pct === null ? '—' : `${pct}%`}</span>
+                </div>
+                <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-surface-2">
+                  <div className={cn('h-full rounded-full', (pct ?? 0) >= 80 ? 'bg-success' : (pct ?? 0) >= 50 ? 'bg-warning' : 'bg-danger')} style={{ width: `${pct ?? 0}%` }} title={`${total} días revisados`} />
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

@@ -68,11 +68,24 @@ export interface GoalEntry {
   note: string
 }
 
+/** count = número entero (45 clientes), money = dinero (Gs, $), measure = otra medida con decimales (kg, km) */
+export type MetricKind = 'count' | 'money' | 'measure'
+
 export interface GoalMetric {
+  /** Ausente en metas antiguas: se deduce de la unidad con metricKind() */
+  kind?: MetricKind
   target: number
   start: number
+  /** Para "count" es una etiqueta opcional: "clientes", "libros"… */
   unit: string
   entries: GoalEntry[]
+}
+
+export const MONEY_UNITS = ['Gs', '$', 'US$', 'USD', '€']
+
+export function metricKind(m: GoalMetric): MetricKind {
+  if (m.kind) return m.kind
+  return MONEY_UNITS.includes(m.unit.trim()) ? 'money' : 'measure'
 }
 
 export interface GoalStep {

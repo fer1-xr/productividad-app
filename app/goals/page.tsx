@@ -8,6 +8,8 @@ import {
   GOAL_TYPE_LABEL,
   goalStatus,
   metricCurrent,
+  metricKind,
+  type MetricKind,
   PRIORITY_LABEL,
   useStore,
   type Goal,
@@ -358,6 +360,8 @@ function GoalCard({
 function MetricSection({ goal }: { goal: Goal }) {
   const { addGoalEntry, deleteGoalEntry } = useStore()
   const m = goal.metric!
+  const kind = metricKind(m)
+  const isCount = kind === 'count'
   const current = metricCurrent(m)
   const remaining = Math.max(0, m.target - current)
   const [adding, setAdding] = useState(false)
@@ -373,7 +377,7 @@ function MetricSection({ goal }: { goal: Goal }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const v = parseFloat(amount.replace(/\./g, '').replace(',', '.'))
+    const v = isCount ? parseInteger(amount) : parseFloat(amount.replace(/\./g, '').replace(',', '.'))
     if (!v) return
     addGoalEntry(goal.id, { amount: v, date, note: note.trim() })
     setAmount('')
@@ -400,27 +404,38 @@ function MetricSection({ goal }: { goal: Goal }) {
       </dl>
       {remaining > 0 && daysLeft(goal.dueDate) > 0 && (
         <p className="mt-2 text-xs text-subtle">
-          Para llegar a tiempo necesitas ≈ <span className="font-medium text-foreground">{formatAmount(Math.ceil(perMonth), m.unit)}</span> por mes.
+          Para llegar a tiempo necesitas ≈ <span className="font-medium text-foreground">{formatAmount(Math.ceil(perMonth), m.unit)}</span> por mes{isCount && perMonth / 4.3 >= 1 ? ` (≈ ${Math.ceil(perMonth / 4.3)} por semana)` : ''}.
         </p>
       )}
 
       {adding ? (
         <form onSubmit={submit} className="mt-3 space-y-2 rounded-lg border p-3">
           <div className="grid grid-cols-2 gap-2">
-            <input autoFocus inputMode="decimal" className="input py-1.5 tabular" placeholder={`Monto (${m.unit || 'valor'})`} value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Monto del avance" required />
+            <input autoFocus inputMode={isCount ? 'numeric' : 'decimal'} className="input py-1.5 tabular" placeholder={isCount ? `Cantidad${m.unit ? ` (${m.unit})` : ''}` : `Monto (${m.unit || 'valor'})`} value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={isCount ? 'Cantidad del avance' : 'Monto del avance'} required />
             <input type="date" className="input py-1.5" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Fecha" />
           </div>
-          <input className="input py-1.5" placeholder="Nota (opcional): ej. depósito de sueldo" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Nota" />
-          <p className="text-[11px] text-subtle">Usa un número negativo si retiraste dinero.</p>
+          <input className="input py-1.5" placeholder={isCount ? 'Nota (opcional): ej. nombre del cliente' : kind === 'money' ? 'Nota (opcional): ej. depósito de sueldo' : 'Nota (opcional)'} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Nota" />
+          <p className="text-[11px] text-subtle">{kind === 'money' ? 'Usa un número negativo si retiraste dinero.' : 'Usa un número negativo para restar.'}</p>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setAdding(false)} className="btn-secondary py-1.5">Cancelar</button>
             <button type="submit" className="btn-primary py-1.5">Guardar avance</button>
           </div>
         </form>
       ) : (
-        <button onClick={() => setAdding(true)} className="btn-secondary mt-3 w-full py-1.5">
-          <Plus size={14} /> Registrar avance
-        </button>
+        <div className="mt-3 flex gap-2">
+          {isCount && remaining > 0 && (
+            <button
+              onClick={() => addGoalEntry(goal.id, { amount: 1, date: toISODate(), note: '' })}
+              className="btn-primary shrink-0 py-1.5"
+              aria-label={`Sumar 1 a ${goal.title}`}
+            >
+              +1
+            </button>
+          )}
+          <button onClick={() => setAdding(true)} className="btn-secondary w-full py-1.5">
+            <Plus size={14} /> Registrar avance
+          </button>
+        </div>
       )}
 
       {entries.length > 0 && (
@@ -514,6 +529,24 @@ function AddStepInline({ goalId, label }: { goalId: string; label: string }) {
   )
 }
 
+/** Número entero: ignora separadores de miles y decimales ("1.250" → 1250). */
+function parseInteger(v: string) {
+  return parseInt(v.replace(/[.\s]/g, '').split(',')[0], 10) || 0
+}
+
+const KIND_META: Record<MetricKind, { hint: string; target: string; start: string; unit: string; defaultUnit: string; suggestions: string[] }> = {
+  count: {
+    hint: 'Para contar cosas: clientes, ventas, libros, entrenamientos… Se muestra como "45 clientes" o solo "45".',
+    target: '45',
+    start: '0',
+    unit: 'clientes, libros…',
+    defaultUnit: '',
+    suggestions: ['clientes', 'ventas', 'libros', 'entrenamientos', 'publicaciones', 'reuniones', 'veces'],
+  },
+  money: { hint: 'Para ahorrar, facturar o juntar dinero.', target: '3.000.000', start: '500.000', unit: '', defaultUnit: 'Gs', suggestions: [] },
+  measure: { hint: 'Para medidas con decimales: kilos, kilómetros, horas…', target: '10,5', start: '0', unit: 'kg, km, horas…', defaultUnit: 'kg', suggestions: ['kg', 'km', 'horas', 'litros', 'cm'] },
+}
+
 function GoalForm({
   onSubmit,
   onCancel,
@@ -534,7 +567,8 @@ function GoalForm({
   const [mode, setMode] = useState<'manual' | 'metric' | 'steps'>('metric')
   const [target, setTarget] = useState('')
   const [start, setStart] = useState('')
-  const [unit, setUnit] = useState('Gs')
+  const [kind, setKind] = useState<MetricKind>('count')
+  const [unit, setUnit] = useState('')
   const [stepsText, setStepsText] = useState('')
 
   const num = (v: string) => parseFloat(v.replace(/\./g, '').replace(',', '.')) || 0
@@ -544,8 +578,9 @@ function GoalForm({
     if (!title.trim()) return
     const base = { title: title.trim(), description: description.trim(), type, priority, dueDate, progress: 0, roleId: roleId || undefined }
     if (mode === 'metric') {
-      if (!num(target)) return
-      onSubmit({ ...base, metric: { target: num(target), start: num(start), unit: unit.trim(), entries: [] } })
+      const parse = kind === 'count' ? parseInteger : num
+      if (!parse(target)) return
+      onSubmit({ ...base, metric: { kind, target: parse(target), start: parse(start), unit: unit.trim(), entries: [] } })
     } else if (mode === 'steps') {
       const steps = stepsText.split('\n').map((t) => t.trim()).filter(Boolean).map((text) => ({ id: uid(), text, done: false }))
       onSubmit({ ...base, steps })
@@ -565,7 +600,7 @@ function GoalForm({
         </select>
       </Field>
       <Field label="Título">
-        <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej: Ahorrar $5.000" />
+        <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej: Alcanzar 45 clientes" />
       </Field>
       <Field label="Descripción">
         <textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="¿Cómo sabrás que la lograste?" />
@@ -584,22 +619,53 @@ function GoalForm({
         />
       </fieldset>
       {mode === 'metric' && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Meta">
-            <input className="input tabular" inputMode="decimal" required value={target} onChange={(e) => setTarget(e.target.value)} placeholder="3.000.000" />
-          </Field>
-          <Field label="Ya tengo">
-            <input className="input tabular" inputMode="decimal" value={start} onChange={(e) => setStart(e.target.value)} placeholder="500.000" />
-          </Field>
-          <Field label="Unidad">
-            <input className="input" list="goal-units" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="Gs, $, kg, km…" />
-            <datalist id="goal-units">
-              {['Gs', '$', 'US$', 'kg', 'km', 'libros', 'horas'].map((u) => (
-                <option key={u} value={u} />
-              ))}
-            </datalist>
-          </Field>
-        </div>
+        <>
+          <fieldset>
+            <legend className="label">Tipo de cantidad</legend>
+            <Segmented
+              ariaLabel="Tipo de cantidad"
+              value={kind}
+              onChange={(k) => {
+                setKind(k)
+                setUnit(KIND_META[k].defaultUnit)
+              }}
+              options={[
+                { value: 'count', label: 'Número entero' },
+                { value: 'money', label: 'Dinero' },
+                { value: 'measure', label: 'Otra medida' },
+              ]}
+            />
+            <p className="mt-1.5 text-xs text-subtle">{KIND_META[kind].hint}</p>
+          </fieldset>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Meta">
+              <input className="input tabular" inputMode={kind === 'count' ? 'numeric' : 'decimal'} required value={target} onChange={(e) => setTarget(e.target.value)} placeholder={KIND_META[kind].target} />
+            </Field>
+            <Field label="Ya tengo">
+              <input className="input tabular" inputMode={kind === 'count' ? 'numeric' : 'decimal'} value={start} onChange={(e) => setStart(e.target.value)} placeholder={KIND_META[kind].start} />
+            </Field>
+            <Field label={kind === 'count' ? 'Qué cuentas (opcional)' : kind === 'money' ? 'Moneda' : 'Unidad'}>
+              {kind === 'money' ? (
+                <select className="input" value={unit} onChange={(e) => setUnit(e.target.value)}>
+                  {['Gs', '$', 'US$', '€'].map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <>
+                  <input className="input" list={`goal-units-${kind}`} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder={KIND_META[kind].unit} />
+                  <datalist id={`goal-units-${kind}`}>
+                    {KIND_META[kind].suggestions.map((u) => (
+                      <option key={u} value={u} />
+                    ))}
+                  </datalist>
+                </>
+              )}
+            </Field>
+          </div>
+        </>
       )}
       {mode === 'steps' && (
         <Field label="Pasos (uno por línea)">

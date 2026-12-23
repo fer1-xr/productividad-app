@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
-import { CalendarClock, Check, CheckCircle2, CircleDashed, Loader, Plus, Target, Trash2, X } from 'lucide-react'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { CalendarClock, Check, CheckCircle2, CircleDashed, Loader, Pencil, Plus, Target, Trash2, X } from 'lucide-react'
+import { RoleDot } from '../components/planner-ui'
 import { Badge, EmptyState, Field, FormActions, Modal, PageHeader, Progress, Segmented, StatCard } from '../components/ui'
 import {
   GOAL_TYPE_LABEL,
@@ -13,10 +14,12 @@ import {
   type GoalType,
   type Priority,
 } from '@/lib/store'
+import type { Role } from '@/lib/planner'
 import { cn, formatDate, parseISODate, toISODate, uid, formatAmount } from '@/lib/utils'
 import { useOpenFromQuery } from '@/lib/use-open-from-query'
 
 type Filter = 'all' | GoalType | 'completed'
+type View = 'roles' | 'list'
 
 const priorityTone = { high: 'danger', medium: 'warning', low: 'neutral' } as const
 const priorityOrder: Record<Priority, number> = { high: 0, medium: 1, low: 2 }
@@ -33,10 +36,17 @@ function daysLeft(iso: string) {
 }
 
 export default function GoalsPage() {
-  const { goals, addGoal, deleteGoal, setGoalProgress } = useStore()
+  const { goals, roles, addGoal, deleteGoal, setGoalProgress, renameRole } = useStore()
   const [open, setOpen] = useState(false)
+  const [newRoleId, setNewRoleId] = useState<string | undefined>(undefined)
   const [filter, setFilter] = useState<Filter>('all')
-  useOpenFromQuery(() => setOpen(true))
+  const [view, setView] = useState<View>('roles')
+  useOpenFromQuery(() => openNew())
+
+  function openNew(roleId?: string) {
+    setNewRoleId(roleId)
+    setOpen(true)
+  }
 
   const completed = goals.filter((g) => goalStatus(g) === 'completed')
   const active = goals.filter((g) => goalStatus(g) !== 'completed')
@@ -51,14 +61,21 @@ export default function GoalsPage() {
     .sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority] || a.dueDate.localeCompare(b.dueDate))
 
   const count = (t: GoalType) => active.filter((g) => g.type === t).length
+  const roleIds = new Set(roles.map((r) => r.id))
+  const unassigned = visible.filter((g) => !g.roleId || !roleIds.has(g.roleId))
+  const roleById = new Map(roles.map((r) => [r.id, r]))
+
+  const renderCard = (g: Goal, showRole: boolean) => (
+    <GoalCard key={g.id} goal={g} roles={roles} role={g.roleId ? roleById.get(g.roleId) : undefined} showRole={showRole} onDelete={deleteGoal} onProgress={setGoalProgress} />
+  )
 
   return (
     <>
       <PageHeader
         title="Metas y objetivos"
-        description="Define tus metas y actualiza su progreso."
+        description="Define metas para cada rol de tu vida y actualiza su progreso."
         actions={
-          <button onClick={() => setOpen(true)} className="btn-primary">
+          <button onClick={() => openNew()} className="btn-primary">
             <Plus size={16} /> Nueva meta
           </button>
         }
@@ -72,7 +89,8 @@ export default function GoalsPage() {
         </StatCard>
       </div>
 
-      <div className="mb-4 overflow-x-auto">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="overflow-x-auto">
         <Segmented
           ariaLabel="Filtrar metas"
           value={filter}
@@ -85,16 +103,51 @@ export default function GoalsPage() {
             { value: 'completed', label: 'Completadas', count: completed.length },
           ]}
         />
+        </div>
+        <Segmented
+          ariaLabel="Agrupar metas"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'roles', label: 'Por rol' },
+            { value: 'list', label: 'Lista' },
+          ]}
+        />
       </div>
 
-      {visible.length === 0 ? (
+      {view === 'roles' ? (
+        <div className="space-y-6">
+          {roles.map((role) => (
+            <RoleSection
+              key={role.id}
+              role={role}
+              goals={visible.filter((g) => g.roleId === role.id)}
+              allGoals={goals.filter((g) => g.roleId === role.id)}
+              onAdd={() => openNew(role.id)}
+              onRename={(name) => renameRole(role.id, name)}
+            >
+              {(list) => list.map((g) => renderCard(g, false))}
+            </RoleSection>
+          ))}
+          {unassigned.length > 0 && (
+            <section>
+              <div className="mb-3 flex items-center gap-2">
+                <span className="inline-block h-2.5 w-2.5 rounded-full border border-subtle" aria-hidden />
+                <h2 className="text-sm font-semibold">Sin rol asignado</h2>
+                <span className="text-xs text-subtle">{unassigned.length}</span>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{unassigned.map((g) => renderCard(g, true))}</div>
+            </section>
+          )}
+        </div>
+      ) : visible.length === 0 ? (
         <div className="card">
           <EmptyState
             icon={Target}
             title={filter === 'completed' ? 'Aún no completaste metas' : 'No hay metas aquí'}
             description="Las metas claras y medibles son más fáciles de alcanzar."
             action={
-              <button onClick={() => setOpen(true)} className="btn-primary">
+              <button onClick={() => openNew()} className="btn-primary">
                 <Plus size={16} /> Nueva meta
               </button>
             }
@@ -102,14 +155,15 @@ export default function GoalsPage() {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {visible.map((g) => (
-            <GoalCard key={g.id} goal={g} onDelete={deleteGoal} onProgress={setGoalProgress} />
-          ))}
+          {visible.map((g) => renderCard(g, true))}
         </div>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Nueva meta">
+      <Modal open={open} onClose={() => setOpen(false)} title={newRoleId && roleById.get(newRoleId) ? `Nueva meta · ${roleById.get(newRoleId)!.name}` : 'Nueva meta'}>
         <GoalForm
+          key={`${open}-${newRoleId ?? ''}`}
+          roles={roles}
+          initialRoleId={newRoleId}
           onCancel={() => setOpen(false)}
           onSubmit={(g) => {
             addGoal(g)
@@ -121,15 +175,102 @@ export default function GoalsPage() {
   )
 }
 
+/** Sección de un rol: encabezado editable, resumen y sus metas. */
+function RoleSection({
+  role,
+  goals,
+  allGoals,
+  onAdd,
+  onRename,
+  children,
+}: {
+  role: Role
+  goals: Goal[]
+  allGoals: Goal[]
+  onAdd: () => void
+  onRename: (name: string) => void
+  children: (goals: Goal[]) => ReactNode
+}) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(role.name)
+  const activeCount = allGoals.filter((g) => goalStatus(g) !== 'completed').length
+  const doneCount = allGoals.length - activeCount
+  const avg = allGoals.length ? Math.round(allGoals.reduce((s, g) => s + g.progress, 0) / allGoals.length) : null
+
+  const commit = () => {
+    const name = value.trim()
+    if (name) onRename(name)
+    else setValue(role.name)
+    setEditing(false)
+  }
+
+  return (
+    <section aria-label={`Metas del rol ${role.name}`}>
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <RoleDot role={role} />
+        {editing ? (
+          <input
+            autoFocus
+            className="input max-w-xs py-1 text-sm"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit()
+              if (e.key === 'Escape') {
+                setValue(role.name)
+                setEditing(false)
+              }
+            }}
+            aria-label="Nombre del rol"
+          />
+        ) : (
+          <h2 className="group flex items-center gap-1.5 text-sm font-semibold">
+            {role.name}
+            <button onClick={() => setEditing(true)} className="btn-icon h-6 w-6 text-subtle" aria-label={`Renombrar rol ${role.name}`}>
+              <Pencil size={12} />
+            </button>
+          </h2>
+        )}
+        <span className="text-xs text-subtle">
+          {activeCount} activa{activeCount === 1 ? '' : 's'}
+          {doneCount > 0 && ` · ${doneCount} completada${doneCount === 1 ? '' : 's'}`}
+          {avg !== null && ` · ${avg}% medio`}
+        </span>
+        <button onClick={onAdd} className="btn-secondary ml-auto py-1 text-xs">
+          <Plus size={14} /> Agregar meta
+        </button>
+      </div>
+      {goals.length === 0 ? (
+        <button
+          onClick={onAdd}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-5 text-sm text-subtle hover:border-primary hover:text-primary"
+        >
+          <Plus size={14} /> {allGoals.length ? 'No hay metas en este filtro · Agregar otra' : `Agrega tu primera meta como ${role.name}`}
+        </button>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{children(goals)}</div>
+      )}
+    </section>
+  )
+}
+
 function GoalCard({
   goal,
+  roles,
+  role,
+  showRole,
   onDelete,
   onProgress,
 }: {
   goal: Goal
+  roles: Role[]
+  role?: Role
+  showRole: boolean
   onDelete: (id: string) => void
   onProgress: (id: string, p: number) => void
 }) {
+  const setGoalRole = useStore((s) => s.setGoalRole)
   const status = statusMeta[goalStatus(goal)]
   const StatusIcon = status.icon
   const left = daysLeft(goal.dueDate)
@@ -143,6 +284,11 @@ function GoalCard({
             <StatusIcon size={12} /> {status.label}
           </Badge>
           <Badge tone={priorityTone[goal.priority]}>Prioridad {PRIORITY_LABEL[goal.priority].toLowerCase()}</Badge>
+          {showRole && role && (
+            <Badge tone="neutral">
+              <RoleDot role={role} className="h-2 w-2" /> {role.name}
+            </Badge>
+          )}
         </div>
         <button
           onClick={() => confirm(`¿Eliminar "${goal.title}"?`) && onDelete(goal.id)}
@@ -180,9 +326,24 @@ function GoalCard({
             <AddStepInline goalId={goal.id} label="Dividir en pasos" />
           </>
         )}
-        <div className="mt-3 flex items-center justify-between border-t pt-3 text-xs">
-          <span className="text-subtle">{GOAL_TYPE_LABEL[goal.type]}</span>
-          <span className={overdue ? 'font-medium text-danger' : 'text-subtle'}>
+        <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3 text-xs">
+          <span className="flex min-w-0 items-center gap-2 text-subtle">
+            {GOAL_TYPE_LABEL[goal.type]}
+            <select
+              value={goal.roleId && roles.some((r) => r.id === goal.roleId) ? goal.roleId : ''}
+              onChange={(e) => setGoalRole(goal.id, e.target.value || undefined)}
+              className="max-w-[9rem] truncate rounded border-none bg-transparent py-0 pl-0 pr-5 text-xs text-subtle hover:text-foreground focus:ring-1"
+              aria-label={`Rol de ${goal.title}`}
+            >
+              <option value="">Sin rol</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </span>
+          <span className={cn('shrink-0 whitespace-nowrap', overdue ? 'font-medium text-danger' : 'text-subtle')}>
             <CalendarClock size={12} className="mr-1 inline" />
             {formatDate(goal.dueDate, { day: 'numeric', month: 'short', year: 'numeric' })}
             {goal.progress < 100 && (overdue ? ' · vencida' : left <= 7 ? ` · ${left} d` : '')}
@@ -353,7 +514,18 @@ function AddStepInline({ goalId, label }: { goalId: string; label: string }) {
   )
 }
 
-function GoalForm({ onSubmit, onCancel }: { onSubmit: (g: Omit<Goal, 'id'>) => void; onCancel: () => void }) {
+function GoalForm({
+  onSubmit,
+  onCancel,
+  roles,
+  initialRoleId,
+}: {
+  onSubmit: (g: Omit<Goal, 'id'>) => void
+  onCancel: () => void
+  roles: Role[]
+  initialRoleId?: string
+}) {
+  const [roleId, setRoleId] = useState(initialRoleId ?? '')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [type, setType] = useState<GoalType>('monthly')
@@ -370,7 +542,7 @@ function GoalForm({ onSubmit, onCancel }: { onSubmit: (g: Omit<Goal, 'id'>) => v
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
-    const base = { title: title.trim(), description: description.trim(), type, priority, dueDate, progress: 0 }
+    const base = { title: title.trim(), description: description.trim(), type, priority, dueDate, progress: 0, roleId: roleId || undefined }
     if (mode === 'metric') {
       if (!num(target)) return
       onSubmit({ ...base, metric: { target: num(target), start: num(start), unit: unit.trim(), entries: [] } })
@@ -382,6 +554,16 @@ function GoalForm({ onSubmit, onCancel }: { onSubmit: (g: Omit<Goal, 'id'>) => v
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      <Field label="Rol">
+        <select className="input" value={roleId} onChange={(e) => setRoleId(e.target.value)}>
+          <option value="">Sin rol</option>
+          {roles.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+      </Field>
       <Field label="Título">
         <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej: Ahorrar $5.000" />
       </Field>

@@ -53,6 +53,8 @@ export interface Goal {
   progress: number
   priority: Priority
   dueDate: string
+  /** Rol de vida al que pertenece la meta (mismos roles del plan semanal) */
+  roleId?: string
   /** Meta numérica: objetivo, valor inicial y aportes registrados */
   metric?: GoalMetric
   /** Pasos / hitos para llegar a la meta */
@@ -206,6 +208,7 @@ function seed() {
   const goals: Goal[] = [
     {
       id: 'g1',
+      roleId: 'r5',
       title: 'Fondo de ahorro de 3.000.000',
       description: 'Fondo de emergencia y ahorro anual',
       type: 'annual',
@@ -221,6 +224,7 @@ function seed() {
     },
     {
       id: 'g2',
+      roleId: 'r4',
       title: 'Completar certificación',
       description: 'Certificación profesional en línea',
       type: 'annual',
@@ -237,6 +241,7 @@ function seed() {
     },
     {
       id: 'g3',
+      roleId: 'r6',
       title: 'Leer 2 libros',
       description: 'Objetivo de lectura del mes',
       type: 'monthly',
@@ -246,6 +251,7 @@ function seed() {
     },
     {
       id: 'g4',
+      roleId: 'r1',
       title: 'Ejercicio 4 veces',
       description: 'Objetivo semanal de entrenamiento',
       type: 'weekly',
@@ -325,6 +331,7 @@ interface AppState {
   addGoalStep: (goalId: string, text: string) => void
   deleteGoalStep: (goalId: string, stepId: string) => void
   deleteGoal: (id: string) => void
+  setGoalRole: (id: string, roleId: string | undefined) => void
 
   setMission: (text: string) => void
   renameRole: (id: string, name: string) => void
@@ -445,6 +452,7 @@ export const useStore = create<AppState>()(
           goals: s.goals.map((g) => (g.id === id ? { ...g, progress: Math.max(0, Math.min(100, progress)) } : g)),
         })),
       deleteGoal: (id) => set((s) => ({ goals: s.goals.filter((g) => g.id !== id) })),
+      setGoalRole: (id, roleId) => set((s) => ({ goals: s.goals.map((g) => (g.id === id ? { ...g, roleId } : g)) })),
 
       setMission: (mission) => set({ mission }),
       renameRole: (id, name) => set((s) => ({ roles: s.roles.map((r) => (r.id === id ? { ...r, name } : r)) })),

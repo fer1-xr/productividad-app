@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { CalendarClock, Check, CheckCircle2, CircleDashed, Loader, Pencil, Plus, Target, Trash2, X } from 'lucide-react'
+import { CalendarClock, Check, CheckCircle2, CircleDashed, Download, Loader, Pencil, Plus, Target, Trash2, X } from 'lucide-react'
 import { RoleDot } from '../components/planner-ui'
 import { Badge, EmptyState, Field, FormActions, Modal, PageHeader, Progress, Segmented, StatCard } from '../components/ui'
 import {
@@ -43,6 +43,19 @@ export default function GoalsPage() {
   const [newRoleId, setNewRoleId] = useState<string | undefined>(undefined)
   const [filter, setFilter] = useState<Filter>('all')
   const [view, setView] = useState<View>('roles')
+  const [exporting, setExporting] = useState(false)
+
+  async function exportPdf() {
+    setExporting(true)
+    try {
+      const { downloadGoalsPdf } = await import('@/lib/goals-pdf')
+      await downloadGoalsPdf(goals, roles)
+    } catch {
+      alert('No se pudo generar el PDF. Inténtalo de nuevo.')
+    } finally {
+      setExporting(false)
+    }
+  }
   useOpenFromQuery(() => openNew())
 
   function openNew(roleId?: string) {
@@ -77,9 +90,14 @@ export default function GoalsPage() {
         title="Metas y objetivos"
         description="Define metas para cada rol de tu vida y actualiza su progreso."
         actions={
-          <button onClick={() => openNew()} className="btn-primary">
-            <Plus size={16} /> Nueva meta
-          </button>
+          <>
+            <button onClick={exportPdf} disabled={exporting || goals.length === 0} className="btn-secondary" title="Descargar todas las metas en PDF">
+              <Download size={16} /> {exporting ? 'Generando…' : 'Descargar PDF'}
+            </button>
+            <button onClick={() => openNew()} className="btn-primary">
+              <Plus size={16} /> Nueva meta
+            </button>
+          </>
         }
       />
 

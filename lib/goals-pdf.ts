@@ -1,0 +1,182 @@
+/**
+ * Exporta todas las metas a un PDF, agrupadas por rol de vida.
+ * jsPDF se carga bajo demanda para no sumar peso a la página.
+ */
+import type { Role } from './planner'
+import { GOAL_TYPE_LABEL, PRIORITY_LABEL, goalStatus, metricCurrent, type Goal } from './store'
+import { formatAmount, formatDate, toISODate } from './utils'
+
+const STATUS_LABEL = { completed: 'Completada', in_progress: 'En progreso', not_started: 'Sin iniciar' } as const
+const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 } as const
+
+// Colores de la app (granate y dorado sobre crema)
+const PRIMARY: [number, number, number] = [139, 38, 32]
+const GOLD: [number, number, number] = [176, 141, 70]
+const TEXT: [number, number, number] = [40, 32, 28]
+const MUTED: [number, number, number] = [120, 108, 98]
+const TRACK: [number, number, number] = [234, 226, 214]
+const SUCCESS: [number, number, number] = [56, 118, 72]
+
+/** Las fuentes estándar de PDF sólo cubren Latin-1: se reemplazan los signos que no entran. */
+function clean(s: string) {
+  return s
+    .replace(/[–—]/g, '-')
+    .replace(/−/g, '-')
+    .replace(/≈/g, '~')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/…/g, '...')
+    .replace(/[^\x00-\xFF]/g, '')
+}
+
+export async function downloadGoalsPdf(goals: Goal[], roles: Role[]) {
+  const { jsPDF } = await import('jspdf')
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const W = doc.internal.pageSize.getWidth()
+  const H = doc.internal.pageSize.getHeight()
+  const M = 16
+  const CW = W - M * 2
+  let y = M
+
+  const color = (c: [number, number, number]) => doc.setTextColor(c[0], c[1], c[2])
+  const ensure = (h: number) => {
+    if (y + h > H - M) {
+      doc.addPage()
+      y = M
+    }
+  }
+  const text = (s: string, x: number, size: number, opts: { bold?: boolean; c?: [number, number, number]; width?: number } = {}) => {
+    doc.setFont('helvetica', opts.bold ? 'bold' : 'normal')
+    doc.setFontSize(size)
+    color(opts.c ?? TEXT)
+    const lines = doc.splitTextToSize(clean(s), opts.width ?? CW - (x - M)) as string[]
+    const lh = size * 0.42
+    ensure(lines.length * lh)
+    doc.text(lines, x, y + lh * 0.8)
+    y += lines.length * lh
+  }
+
+  // Encabezado
+  const total = goals.length
+  const done = goals.filter((g) => goalStatus(g) === 'completed').length
+  const avg = total ? Math.round(goals.reduce((s, g) => s + g.progress, 0) / total) : 0
+  text('Mis metas', M, 22, { bold: true, c: PRIMARY })
+  y += 1
+  text(`Ora et Labora · ${formatDate(toISODate(), { day: 'numeric', month: 'long', year: 'numeric' })}`, M, 10, { c: MUTED })
+  y += 2
+  doc.setDrawColor(GOLD[0], GOLD[1], GOLD[2])
+  doc.setLineWidth(0.4)
+  doc.line(M, y, W - M, y)
+  y += 5
+  text(`${total} metas · ${total - done} activas · ${done} completadas · progreso medio ${avg}%`, M, 10.5)
+  y += 4
+
+  if (!total) text('Aún no tienes metas registradas.', M, 11, { c: MUTED })
+
+  // Grupos por rol (en el orden de los roles) y al final las metas sin rol
+  const roleIds = new Set(roles.map((r) => r.id))
+  const groups: { name: string; goals: Goal[] }[] = [
+    ...roles.map((r) => ({ name: r.name, goals: goals.filter((g) => g.roleId === r.id) })),
+    { name: 'Sin rol asignado', goals: goals.filter((g) => !g.roleId || !roleIds.has(g.roleId)) },
+  ].filter((g) => g.goals.length)
+
+  for (const group of groups) {
+    const sorted = [...group.goals].sort(
+      (a, b) =>
+        Number(goalStatus(a) === 'completed') - Number(goalStatus(b) === 'completed') ||
+        PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+        a.dueDate.localeCompare(b.dueDate),
+    )
+    ensure(24)
+    y += 3
+    doc.setFillColor(PRIMARY[0], PRIMARY[1], PRIMARY[2])
+    doc.rect(M, y, 1.4, 6, 'F')
+    const gAvg = Math.round(sorted.reduce((s, g) => s + g.progress, 0) / sorted.length)
+    const yTitle = y
+    y += 0.6
+    text(group.name.toUpperCase(), M + 4, 12, { bold: true, c: PRIMARY, width: CW - 50 })
+    const after = y
+    y = yTitle + 0.6
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(9)
+    color(MUTED)
+    doc.text(clean(`${sorted.length} meta${sorted.length === 1 ? '' : 's'} · ${gAvg}% medio`), W - M, y + 4, { align: 'right' })
+    y = Math.max(after, yTitle + 6) + 3
+
+    for (const g of sorted) {
+      const status = goalStatus(g)
+      ensure(26)
+      // Título y porcentaje
+      const yRow = y
+      text(g.title, M + 4, 11.5, { bold: true, width: CW - 24 })
+      const afterTitle = y
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(11.5)
+      color(status === 'completed' ? SUCCESS : PRIMARY)
+      doc.text(`${g.progress}%`, W - M, yRow + 4, { align: 'right' })
+      y = afterTitle + 0.5
+
+      const overdue = status !== 'completed' && g.dueDate < toISODate()
+      text(
+        `${GOAL_TYPE_LABEL[g.type]} · Prioridad ${PRIORITY_LABEL[g.priority].toLowerCase()} · ${STATUS_LABEL[status]} · Vence ${formatDate(g.dueDate, { day: 'numeric', month: 'short', year: 'numeric' })}${overdue ? ' (vencida)' : ''}`,
+        M + 4,
+        9,
+        { c: overdue ? PRIMARY : MUTED },
+      )
+      y += 1.5
+
+      // Barra de progreso
+      const bw = CW - 4
+      doc.setFillColor(TRACK[0], TRACK[1], TRACK[2])
+      doc.roundedRect(M + 4, y, bw, 2, 1, 1, 'F')
+      if (g.progress > 0) {
+        const c = status === 'completed' ? SUCCESS : PRIMARY
+        doc.setFillColor(c[0], c[1], c[2])
+        doc.roundedRect(M + 4, y, Math.max(2, (bw * Math.min(100, g.progress)) / 100), 2, 1, 1, 'F')
+      }
+      y += 4
+
+      if (g.description) {
+        text(g.description, M + 4, 9.5, { c: MUTED })
+        y += 1
+      }
+      if (g.metric) {
+        const m = g.metric
+        const cur = metricCurrent(m)
+        text(
+          `Llevas ${formatAmount(cur, m.unit)} de ${formatAmount(m.target, m.unit)} · te falta ${formatAmount(Math.max(0, m.target - cur), m.unit)}`,
+          M + 4,
+          9.5,
+        )
+        y += 1
+      }
+      if (g.steps?.length) {
+        const n = g.steps.filter((s) => s.done).length
+        text(`Pasos (${n} de ${g.steps.length}):`, M + 4, 9.5)
+        for (const st of g.steps) {
+          text(`${st.done ? '[x]' : '[  ]'} ${st.text}`, M + 8, 9.5, { c: st.done ? MUTED : TEXT })
+        }
+        y += 1
+      }
+      // Separador
+      y += 2
+      doc.setDrawColor(TRACK[0], TRACK[1], TRACK[2])
+      doc.setLineWidth(0.2)
+      doc.line(M + 4, y, W - M, y)
+      y += 4
+    }
+  }
+
+  // Pie con número de página
+  const pages = doc.getNumberOfPages()
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    color(MUTED)
+    doc.text(`Página ${i} de ${pages}`, W - M, H - 8, { align: 'right' })
+    doc.text('Ut in omnibus glorificetur Deus', M, H - 8)
+  }
+
+  doc.save(`metas-${toISODate()}.pdf`)
+}

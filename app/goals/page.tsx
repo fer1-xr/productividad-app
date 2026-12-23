@@ -10,6 +10,7 @@ import {
   goalMode,
   goalStatus,
   PRIORITY_LABEL,
+  smartCheck,
   useStore,
   type Goal,
   type GoalMode,
@@ -19,8 +20,9 @@ import {
 import type { Role } from '@/lib/planner'
 import { cn, formatDate } from '@/lib/utils'
 import { useOpenFromQuery } from '@/lib/use-open-from-query'
-import { daysLeft, GoalBody } from './goal-modes'
-import { GoalForm } from './goal-form'
+import { daysLeft, GoalBody, GoalExtras } from './goal-modes'
+import { GoalForm, SmartMeter, type NewHabit } from './goal-form'
+import { MethodSteps, VisionCard } from './vision-card'
 
 type Filter = 'all' | GoalType | 'completed'
 type View = 'roles' | 'list'
@@ -35,7 +37,14 @@ const statusMeta = {
 } as const
 
 export default function GoalsPage() {
-  const { goals, roles, addGoal, deleteGoal, renameRole, updateGoal } = useStore()
+  const { goals, roles, addGoal, deleteGoal, renameRole, updateGoal, addHabit } = useStore()
+
+  /** Crea los hábitos nuevos del formulario y devuelve sus ids junto a los ya vinculados */
+  const withNewHabits = (g: Omit<Goal, 'id'>, newHabits: NewHabit[]): Omit<Goal, 'id'> => {
+    if (!newHabits.length) return g
+    const ids = newHabits.map((h) => addHabit({ name: h.name, frequency: h.frequency, description: `Para la meta: ${g.title}`, category: 'Productividad' }))
+    return { ...g, habitIds: [...(g.habitIds ?? []), ...ids] }
+  }
   const [editing, setEditing] = useState<Goal | null>(null)
   const [modeFilter, setModeFilter] = useState<GoalMode | 'all'>('all')
   const [open, setOpen] = useState(false)
@@ -48,7 +57,7 @@ export default function GoalsPage() {
     setExporting(true)
     try {
       const { downloadGoalsPdf } = await import('@/lib/goals-pdf')
-      await downloadGoalsPdf(goals, roles)
+      await downloadGoalsPdf(goals, roles, { habits: useStore.getState().habits, vision: useStore.getState().vision })
     } catch {
       alert('No se pudo generar el PDF. Inténtalo de nuevo.')
     } finally {
@@ -89,7 +98,7 @@ export default function GoalsPage() {
     <>
       <PageHeader
         title="Metas y objetivos"
-        description="Define metas para cada rol de tu vida y actualiza su progreso."
+        description="Visión, metas SMART, OKR, obstáculos previstos y hábitos: para cada rol de tu vida."
         actions={
           <>
             <button onClick={exportPdf} disabled={exporting || goals.length === 0} className="btn-secondary" title="Descargar todas las metas en PDF">
@@ -101,6 +110,9 @@ export default function GoalsPage() {
           </>
         }
       />
+
+      <VisionCard />
+      <MethodSteps goals={goals} />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <StatCard label="Metas activas" icon={Target} value={active.length} />
@@ -208,8 +220,8 @@ export default function GoalsPage() {
           roles={roles}
           initialRoleId={newRoleId}
           onCancel={() => setOpen(false)}
-          onSubmit={(g) => {
-            addGoal(g)
+          onSubmit={(g, nh) => {
+            addGoal(withNewHabits(g, nh))
             setOpen(false)
           }}
         />
@@ -222,8 +234,8 @@ export default function GoalsPage() {
             roles={roles}
             initial={editing}
             onCancel={() => setEditing(null)}
-            onSubmit={(g) => {
-              updateGoal(editing.id, g)
+            onSubmit={(g, nh) => {
+              updateGoal(editing.id, withNewHabits(g, nh))
               setEditing(null)
             }}
           />
@@ -362,7 +374,12 @@ function GoalCard({
         </div>
       </div>
 
-      <h3 className="font-semibold">{goal.title}</h3>
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="font-semibold">{goal.title}</h3>
+        <button onClick={() => onEdit(goal)} className="mt-0.5 shrink-0" title="SMART: toca para completar lo que falta">
+          <SmartMeter check={smartCheck(goal)} size="sm" />
+        </button>
+      </div>
       {goal.description && <p className="mt-1 text-sm text-muted">{goal.description}</p>}
       {goal.why && (
         <p className="mt-2 flex gap-1.5 text-xs italic text-subtle">
@@ -376,6 +393,7 @@ function GoalCard({
           <span className="tabular font-semibold">{goal.progress}%</span>
         </div>
         <GoalBody goal={goal} />
+        <GoalExtras goal={goal} />
         <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3 text-xs">
           <span className="flex min-w-0 items-center gap-2 text-subtle">
             {GOAL_TYPE_LABEL[goal.type]}

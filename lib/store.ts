@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { daysAgo, toISODate, uid } from './utils'
 import { seedWellbeing, type DailyRitual, type ImportedNight, type WheelEntry } from './wellbeing'
-import { computeProgress, withProgress, type Goal, type GoalEntry } from './goals'
+import { computeProgress, EMPTY_VISION, withProgress, type Goal, type GoalEntry, type PersonalVision } from './goals'
 import { MAX_SLOT, seedPlanner, type PlannerTask, type Role, type TimeBlock, type WeeklyGoal } from './planner'
 
 /* ------------------------------------------------------------------ */
@@ -203,6 +203,12 @@ function seed() {
       title: 'Aprender inglés',
       description: 'Poder mantener una reunión de trabajo en inglés',
       why: 'Abrirme a clientes y oportunidades del exterior.',
+      achievable: true,
+      obstacles: [
+        { id: 'o1', obstacle: 'Llego cansado a la noche y no estudio', plan: 'Estudio 20 minutos a la mañana antes de abrir el correo' },
+        { id: 'o2', obstacle: 'Me da vergüenza hablar', plan: 'Agendo una clase de conversación por semana con un profesor online' },
+      ],
+      habitIds: ['h3'],
       type: 'medium',
       progress: 0,
       levels: {
@@ -222,6 +228,10 @@ function seed() {
       mode: 'frequency',
       title: 'Entrenar 3 veces por semana',
       description: 'Gimnasio o correr',
+      why: 'Tener energía para mi familia y mi trabajo.',
+      achievable: true,
+      habitIds: ['h2'],
+      obstacles: [{ id: 'o3', obstacle: 'Llueve y no puedo correr', plan: 'Hago la rutina de 20 minutos en casa' }],
       type: 'monthly',
       progress: 0,
       frequency: { times: 3, period: 'week', checkins: [daysAgo(1), daysAgo(3), daysAgo(6), daysAgo(8), daysAgo(10)] },
@@ -254,6 +264,27 @@ function seed() {
       priority: 'low',
       createdAt: daysAgo(5),
       dueDate: daysAgo(-25),
+    },
+    {
+      id: 'g7',
+      roleId: 'r4',
+      mode: 'okr',
+      title: 'Consolidar mi estudio contable',
+      description: 'Que el estudio funcione con cartera estable y crecimiento mes a mes',
+      why: 'Independencia profesional y estabilidad para mi familia.',
+      achievable: true,
+      type: 'annual',
+      progress: 0,
+      keyResults: [
+        { id: 'k1', title: 'Conseguir clientes nuevos', start: 0, target: 15, current: 4, unit: 'clientes', kind: 'count' },
+        { id: 'k2', title: 'Facturación mensual adicional', start: 0, target: 3000000, current: 900000, unit: 'Gs', kind: 'money' },
+        { id: 'k3', title: 'Retención de clientes', start: 80, target: 95, current: 88, unit: '%', kind: 'measure' },
+      ],
+      obstacles: [{ id: 'o4', obstacle: 'Se me acumula el trabajo operativo y no prospecto', plan: 'Bloqueo los martes de 8 a 10 solo para buscar clientes' }],
+      habitIds: ['h4'],
+      priority: 'high',
+      createdAt: daysAgo(50),
+      dueDate: `${year}-12-31`,
     },
   ].map((g) => withProgress(g as Goal))
 
@@ -288,7 +319,15 @@ function seed() {
 
   const prayers: DailyPrayers | null = null
 
-  return { habits, transactions, goals, notes, eisenhower, prayers, ...seedPlanner(), ...seedWellbeing() }
+  const vision: PersonalVision = {
+    person: 'Un hombre de fe, presente para su familia, íntegro en su trabajo y generoso con los demás.',
+    in5: 'Estudio propio consolidado, finanzas ordenadas sin deudas y buena salud física.',
+    in10: 'Referente en mi profesión, hablando inglés con fluidez y con tiempo de calidad para mi familia.',
+    in20: 'Libertad financiera, hijos encaminados y sirviendo activamente en mi comunidad.',
+    legacy: 'Que me recuerden como alguien que amó a Dios, cuidó de los suyos y dejó todo mejor de lo que lo encontró.',
+  }
+
+  return { habits, transactions, goals, notes, eisenhower, prayers, vision, ...seedPlanner(), ...seedWellbeing() }
 }
 
 /* ------------------------------------------------------------------ */
@@ -304,6 +343,7 @@ interface AppState {
   notes: Note[]
   roles: Role[]
   mission: string
+  vision: PersonalVision
   weeklyGoals: WeeklyGoal[]
   blocks: TimeBlock[]
   rituals: DailyRitual[]
@@ -311,7 +351,8 @@ interface AppState {
   eisenhower: EisenhowerMatrix
   prayers: DailyPrayers | null
 
-  addHabit: (h: Omit<Habit, 'id' | 'completions' | 'createdAt'>) => void
+  /** Devuelve el id del hábito creado */
+  addHabit: (h: Omit<Habit, 'id' | 'completions' | 'createdAt'>) => string
   toggleHabit: (id: string, date?: string) => void
   deleteHabit: (id: string) => void
   setLinkedHabitDone: (link: LinkedHabit, done: boolean) => void
@@ -334,6 +375,7 @@ interface AppState {
   refreshGoals: () => void
 
   setMission: (text: string) => void
+  setVision: (patch: Partial<PersonalVision>) => void
   renameRole: (id: string, name: string) => void
   saveWeeklyGoal: (g: Omit<WeeklyGoal, 'id'> & { id?: string }) => void
   deleteWeeklyGoal: (id: string) => void
@@ -370,8 +412,11 @@ export const useStore = create<AppState>()(
     (set, get) => ({
       ...seed(),
 
-      addHabit: (h) =>
-        set((s) => ({ habits: [...s.habits, { ...h, id: uid(), completions: [], createdAt: toISODate() }] })),
+      addHabit: (h) => {
+        const id = uid()
+        set((s) => ({ habits: [...s.habits, { ...h, id, completions: [], createdAt: toISODate() }] }))
+        return id
+      },
       toggleHabit: (id, date = toISODate()) =>
         set((s) => ({
           habits: s.habits.map((h) =>
@@ -470,6 +515,7 @@ export const useStore = create<AppState>()(
         }),
 
       setMission: (mission) => set({ mission }),
+      setVision: (patch) => set((s) => ({ vision: { ...EMPTY_VISION, ...s.vision, ...patch } })),
       renameRole: (id, name) => set((s) => ({ roles: s.roles.map((r) => (r.id === id ? { ...r, name } : r)) })),
       saveWeeklyGoal: ({ id, ...g }) =>
         set((s) =>
@@ -598,7 +644,7 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'productividad-pro',
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       // v1 → v2: el cronograma de eventos se reemplaza por el planificador semanal
       migrate: (persisted, version) => {
@@ -619,6 +665,8 @@ export const useStore = create<AppState>()(
             ]),
           )
         }
+        // v3 → v4: visión personal; quien ya tenía datos empieza con la visión vacía (no la de ejemplo)
+        if (version < 4 && !state.vision) state.vision = { ...EMPTY_VISION }
         return state as unknown as AppState
       },
       skipHydration: true,

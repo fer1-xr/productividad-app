@@ -2,11 +2,15 @@
 
 /** Cuerpo de la tarjeta de meta según su forma de medir. */
 import { useState, type FormEvent } from 'react'
-import { Check, ChevronDown, ChevronUp, Flame, Minus, Plus, RotateCcw, Trophy, Undo2, X } from 'lucide-react'
+import Link from 'next/link'
+import { Check, ChevronDown, ChevronUp, Flame, Minus, Plus, Repeat, RotateCcw, ShieldAlert, Trophy, Undo2, X } from 'lucide-react'
 import { Progress } from '../components/ui'
 import {
   frequencyStats,
+  FREQUENCY_LABEL,
   goalMode,
+  habitStreak,
+  keyResultProgress,
   metricCurrent,
   metricDecreasing,
   metricKind,
@@ -15,8 +19,9 @@ import {
   streakStats,
   useStore,
   type Goal,
+  type KeyResult,
 } from '@/lib/store'
-import { addDaysISO, cn, formatAmount, formatDate, parseISODate, toISODate } from '@/lib/utils'
+import { addDaysISO, cn, formatAmount, formatDate, parseISODate, toISODate, uid } from '@/lib/utils'
 
 export function daysLeft(iso: string) {
   const ms = parseISODate(iso).getTime() - parseISODate(toISODate()).getTime()
@@ -43,6 +48,8 @@ export function GoalBody({ goal }: { goal: Goal }) {
       return <BinarySection goal={goal} />
     case 'metric':
       return <MetricSection goal={goal} />
+    case 'okr':
+      return <OkrSection goal={goal} />
     case 'steps':
       return <StepsSection goal={goal} />
     case 'frequency':
@@ -515,5 +522,230 @@ function ManualSection({ goal }: { goal: Goal }) {
       />
       <AddStepInline goalId={goal.id} label="Dividir en pasos" onAdded={() => updateGoal(goal.id, { mode: 'steps' })} />
     </>
+  )
+}
+
+/* --------------------------------- OKR ------------------------------- */
+
+function OkrSection({ goal }: { goal: Goal }) {
+  const updateGoal = useStore((s) => s.updateGoal)
+  const krs = goal.keyResults ?? []
+  const done = krs.filter((k) => keyResultProgress(k) >= 100).length
+  const setKr = (id: string, patch: Partial<KeyResult>) =>
+    updateGoal(goal.id, (g) => ({ keyResults: (g.keyResults ?? []).map((k) => (k.id === id ? { ...k, ...patch } : k)) }))
+  const removeKr = (id: string) => updateGoal(goal.id, (g) => ({ keyResults: (g.keyResults ?? []).filter((k) => k.id !== id) }))
+
+  return (
+    <div>
+      <Progress value={goal.progress} label={`Progreso de ${goal.title}`} />
+      <p className="mt-2 text-xs text-subtle">
+        {done} de {krs.length} resultados clave logrados · el progreso es el promedio
+      </p>
+      <ul className="mt-3 space-y-3">
+        {krs.map((kr, i) => (
+          <KeyResultRow key={kr.id} index={i} kr={kr} onChange={(p) => setKr(kr.id, p)} onRemove={krs.length > 1 ? () => removeKr(kr.id) : undefined} />
+        ))}
+      </ul>
+      {krs.length < 5 && <AddKeyResultInline goalId={goal.id} />}
+    </div>
+  )
+}
+
+function KeyResultRow({ kr, index, onChange, onRemove }: { kr: KeyResult; index: number; onChange: (p: Partial<KeyResult>) => void; onRemove?: () => void }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState('')
+  const pct = keyResultProgress(kr)
+  const fmt = (n: number) => formatAmount(n, kr.unit)
+  const isCount = kr.kind === 'count'
+  const commit = () => {
+    if (value.trim() !== '') onChange({ current: isCount ? parseInteger(value) : parseDecimal(value) })
+    setEditing(false)
+  }
+  return (
+    <li className="group rounded-lg border p-2.5">
+      <div className="flex items-start gap-2">
+        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-primary/10 text-[10px] font-semibold text-primary">KR{index + 1}</span>
+        <p className="min-w-0 flex-1 text-sm font-medium leading-snug">{kr.title}</p>
+        <span className={cn('tabular text-xs font-semibold', pct >= 100 ? 'text-success' : 'text-muted')}>{pct}%</span>
+        {onRemove && (
+          <button onClick={() => confirm(`¿Quitar "${kr.title}"?`) && onRemove()} className="btn-icon -mr-1 -mt-1 h-6 w-6 opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100" aria-label={`Quitar resultado clave ${kr.title}`}>
+            <X size={12} />
+          </button>
+        )}
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
+        <div className={cn('h-full rounded-full', pct >= 100 ? 'bg-success' : 'bg-primary')} style={{ width: `${pct}%` }} />
+      </div>
+      <div className="mt-2 flex items-center gap-2 text-xs">
+        {editing ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              commit()
+            }}
+            className="flex flex-1 gap-1.5"
+          >
+            <input autoFocus inputMode={isCount ? 'numeric' : 'decimal'} className="input py-1 text-xs tabular" placeholder={`Valor actual (${kr.unit || 'número'})`} value={value} onChange={(e) => setValue(e.target.value)} aria-label={`Valor actual de ${kr.title}`} />
+            <button type="submit" className="btn-primary shrink-0 px-2 py-1 text-xs">OK</button>
+            <button type="button" onClick={() => setEditing(false)} className="btn-secondary shrink-0 px-2 py-1 text-xs">×</button>
+          </form>
+        ) : (
+          <>
+            <span className="tabular flex-1 text-subtle">
+              {kr.target < kr.start ? (
+                <>
+                  Ahora <span className="font-semibold text-foreground">{fmt(kr.current)}</span> · bajar a {fmt(kr.target)} (desde {fmt(kr.start)})
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold text-foreground">{fmt(kr.current)}</span> de {fmt(kr.target)}
+                  {kr.start !== 0 && ` (desde ${fmt(kr.start)})`}
+                </>
+              )}
+            </span>
+            {isCount && pct < 100 && (
+              <button onClick={() => onChange({ current: kr.current + (kr.target >= kr.start ? 1 : -1) })} className="btn-secondary px-2 py-0.5 text-xs" aria-label={`${kr.target >= kr.start ? 'Sumar' : 'Restar'} 1 a ${kr.title}`}>
+                {kr.target >= kr.start ? '+1' : '−1'}
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setValue(String(kr.current).replace('.', ','))
+                setEditing(true)
+              }}
+              className="btn-secondary px-2 py-0.5 text-xs"
+            >
+              Actualizar
+            </button>
+          </>
+        )}
+      </div>
+    </li>
+  )
+}
+
+function AddKeyResultInline({ goalId }: { goalId: string }) {
+  const updateGoal = useStore((s) => s.updateGoal)
+  const [open, setOpen] = useState(false)
+  const [title, setTitle] = useState('')
+  const [target, setTarget] = useState('')
+  const [unit, setUnit] = useState('')
+  if (!open)
+    return (
+      <button onClick={() => setOpen(true)} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+        <Plus size={12} /> Añadir resultado clave
+      </button>
+    )
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        const t = parseDecimal(target)
+        if (!title.trim() || !t) return
+        const kind = krKind(unit, [t])
+        updateGoal(goalId, (g) => ({
+          keyResults: [...(g.keyResults ?? []), { id: uid(), title: title.trim(), start: 0, target: t, current: 0, unit: unit.trim(), kind }],
+        }))
+        setTitle('')
+        setTarget('')
+        setUnit('')
+        setOpen(false)
+      }}
+      className="mt-2 space-y-2 rounded-lg border p-2.5"
+    >
+      <input autoFocus className="input py-1.5 text-sm" placeholder="Resultado clave: ej. Conseguir clientes nuevos" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Resultado clave" />
+      <div className="flex gap-2">
+        <input className="input py-1.5 text-sm tabular" inputMode="decimal" placeholder="Meta: 15" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Meta del resultado clave" />
+        <input className="input py-1.5 text-sm" placeholder="Unidad: clientes, Gs, %" value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Unidad" />
+      </div>
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={() => setOpen(false)} className="btn-secondary py-1 text-xs">Cancelar</button>
+        <button type="submit" className="btn-primary py-1 text-xs">Añadir</button>
+      </div>
+    </form>
+  )
+}
+
+/** Tipo de un resultado clave según su unidad y sus valores */
+export function krKind(unit: string, values: number[]): KeyResult['kind'] {
+  const u = unit.trim().toLowerCase()
+  if (['gs', '$', 'us$', '€', 'usd'].includes(u)) return 'money'
+  if (['kg', 'km', '%', 'horas', 'h', 'litros', 'l', 'cm', 'm', 'min'].includes(u)) return 'measure'
+  return values.every(Number.isInteger) ? 'count' : 'measure'
+}
+
+/* ------------------- Extras: plan WOOP y hábitos ---------------------- */
+
+/** Plan si-entonces (WOOP) y hábitos que sostienen la meta (James Clear). */
+export function GoalExtras({ goal }: { goal: Goal }) {
+  const { habits, toggleHabit } = useStore()
+  const [showPlan, setShowPlan] = useState(false)
+  const obstacles = goal.obstacles ?? []
+  const linked = (goal.habitIds ?? []).map((id) => habits.find((h) => h.id === id)).filter((h): h is NonNullable<typeof h> => !!h)
+  const today = toISODate()
+  if (!obstacles.length && !linked.length) return null
+
+  return (
+    <div className="mt-4 space-y-3 border-t pt-3">
+      {linked.length > 0 && (
+        <div>
+          <p className="mb-1.5 flex items-center gap-1 text-xs font-medium text-muted">
+            <Repeat size={12} /> Sistema: hábitos que producen esta meta
+          </p>
+          <ul className="space-y-1">
+            {linked.map((h) => {
+              const doneToday = h.completions.includes(today)
+              const streak = habitStreak(h)
+              return (
+                <li key={h.id} className="flex items-center gap-2">
+                  <button
+                    onClick={() => toggleHabit(h.id)}
+                    aria-pressed={doneToday}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-surface-2"
+                    aria-label={`${h.name}: ${doneToday ? 'hecho hoy, desmarcar' : 'marcar como hecho hoy'}`}
+                  >
+                    <span className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded-full border', doneToday ? 'border-success bg-success text-white' : 'bg-surface')}>
+                      {doneToday && <Check size={10} strokeWidth={3} />}
+                    </span>
+                    <span className={cn('truncate text-sm', doneToday && 'text-subtle')}>{h.name}</span>
+                    <span className="shrink-0 text-[10px] text-subtle">{FREQUENCY_LABEL[h.frequency].toLowerCase()}</span>
+                  </button>
+                  {streak > 0 && (
+                    <span className="tabular flex shrink-0 items-center gap-0.5 text-[11px] text-warning" title="Racha de días">
+                      <Flame size={11} /> {streak}
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          <Link href="/habits" className="mt-1 inline-block text-[11px] text-subtle hover:text-primary hover:underline">
+            Ver hábitos →
+          </Link>
+        </div>
+      )}
+      {obstacles.length > 0 && (
+        <div>
+          <button onClick={() => setShowPlan((v) => !v)} aria-expanded={showPlan} className="flex w-full items-center gap-1 text-xs font-medium text-muted hover:text-foreground">
+            <ShieldAlert size={12} /> Plan si-entonces (WOOP) · {obstacles.length}
+            <ChevronDown size={12} className={cn('ml-auto transition-transform', showPlan && 'rotate-180')} />
+          </button>
+          {showPlan && (
+            <ul className="mt-2 space-y-2">
+              {obstacles.map((o) => (
+                <li key={o.id} className="rounded-lg bg-surface-2 p-2 text-xs">
+                  <p>
+                    <span className="font-semibold text-danger">Si</span> {o.obstacle}
+                  </p>
+                  <p className="mt-0.5">
+                    <span className="font-semibold text-success">Entonces</span> {o.plan}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   )
 }

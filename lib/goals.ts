@@ -9,14 +9,20 @@
  *  - frequency Frecuencia: hacer algo N veces por día / semana / mes hasta la fecha.
  *  - levels    Niveles: avanzar en una escala ordenada (Inglés A2 → B2).
  *  - streak    Racha: N días seguidos haciendo / evitando algo (30 días sin azúcar).
+ *  - okr       Objetivo + 2 a 5 resultados clave medibles (método OKR).
  *  - manual    Porcentaje estimado a mano.
+ *
+ * Además, cualquier meta puede llevar:
+ *  - why / achievable  → la R y la A del método SMART
+ *  - obstacles         → plan si-entonces del método WOOP
+ *  - habitIds          → los hábitos (sistema, James Clear) que producen el resultado
  */
 import { addDaysISO, parseISODate, toISODate } from './utils'
 
 /** Plazo: periodos de calendario (semanal, mensual, anual) u horizonte (corto, mediano, largo plazo) */
 export type GoalType = 'weekly' | 'monthly' | 'annual' | 'short' | 'medium' | 'long'
 export type Priority = 'low' | 'medium' | 'high'
-export type GoalMode = 'binary' | 'metric' | 'steps' | 'frequency' | 'levels' | 'streak' | 'manual'
+export type GoalMode = 'binary' | 'metric' | 'okr' | 'steps' | 'frequency' | 'levels' | 'streak' | 'manual'
 
 export interface Goal {
   id: string
@@ -42,7 +48,45 @@ export interface Goal {
   frequency?: GoalFrequency
   levels?: GoalLevels
   streak?: GoalStreak
+  /** OKR: resultados clave que demuestran que se alcanzó el objetivo */
+  keyResults?: KeyResult[]
+  /** SMART (A): la persona confirmó que es realista con su tiempo y recursos */
+  achievable?: boolean
+  /** WOOP: obstáculos previstos y qué hacer cuando aparezcan */
+  obstacles?: GoalObstacle[]
+  /** Hábitos vinculados: el sistema diario / semanal que produce el resultado */
+  habitIds?: string[]
 }
+
+export interface KeyResult {
+  id: string
+  title: string
+  start: number
+  target: number
+  current: number
+  unit: string
+  kind: MetricKind
+}
+
+export interface GoalObstacle {
+  id: string
+  obstacle: string
+  plan: string
+}
+
+/** Visión personal (Stephen Covey: «Empieza con un fin en mente») */
+export interface PersonalVision {
+  /** Qué clase de persona quiero ser */
+  person: string
+  /** Cómo quiero que sea mi vida en 5, 10 y 20 años */
+  in5: string
+  in10: string
+  in20: string
+  /** Qué legado quiero dejar */
+  legacy: string
+}
+
+export const EMPTY_VISION: PersonalVision = { person: '', in5: '', in10: '', in20: '', legacy: '' }
 
 export interface GoalEntry {
   id: string
@@ -229,6 +273,42 @@ export function streakStats(s: GoalStreak, today = toISODate()) {
   return { current, best, resets: resets.length, achieved: best >= s.targetDays }
 }
 
+/* ------------------------------ OKR ------------------------------- */
+
+export function keyResultProgress(kr: KeyResult) {
+  const span = kr.target - kr.start
+  if (span === 0) return kr.current === kr.target ? 100 : 0
+  return clamp(((kr.current - kr.start) / span) * 100)
+}
+
+/* ----------------------------- SMART ------------------------------ */
+
+export type SmartKey = 'S' | 'M' | 'A' | 'R' | 'T'
+
+export const SMART_INFO: Record<SmartKey, { name: string; question: string; tip: string }> = {
+  S: { name: 'Específica', question: '¿Queda claro qué vas a lograr?', tip: 'Usa un título concreto o describe cómo sabrás que la cumpliste.' },
+  M: { name: 'Medible', question: '¿Puedes medir el avance?', tip: 'Elige una forma de medir distinta de «Porcentaje»: número, niveles, OKR, frecuencia…' },
+  A: { name: 'Alcanzable', question: '¿Es realista con tu tiempo y recursos?', tip: 'Revísala y marca la casilla «Es alcanzable».' },
+  R: { name: 'Relevante', question: '¿Te acerca a tu visión?', tip: 'Escribe por qué es importante para ti o asígnale un rol de vida.' },
+  T: { name: 'Temporal', question: '¿Tiene fecha límite?', tip: 'Ponle una fecha límite que todavía no haya pasado.' },
+}
+
+export function smartCheck(g: Pick<Goal, 'title' | 'description' | 'dueDate' | 'why' | 'roleId' | 'achievable' | 'mode' | 'metric' | 'steps' | 'progress'>): Record<SmartKey, boolean> {
+  const words = g.title.trim().split(/\s+/).filter(Boolean).length
+  const hasNumber = /\d/.test(g.title)
+  return {
+    S: g.description.trim().length >= 12 || (words >= 3 && hasNumber) || words >= 5,
+    M: goalMode(g as Goal) !== 'manual',
+    A: !!g.achievable,
+    R: !!g.why?.trim() || !!g.roleId,
+    T: !!g.dueDate && (g.progress >= 100 || g.dueDate >= toISODate()),
+  }
+}
+
+export function smartScore(g: Goal) {
+  return Object.values(smartCheck(g)).filter(Boolean).length
+}
+
 /* ---------------------------- Progreso ---------------------------- */
 
 export function computeProgress(g: Goal, today = toISODate()): number {
@@ -249,6 +329,10 @@ export function computeProgress(g: Goal, today = toISODate()): number {
       const l = g.levels!
       const span = l.target - l.start
       return span <= 0 ? (l.current >= l.target ? 100 : 0) : clamp(((l.current - l.start) / span) * 100)
+    }
+    case 'okr': {
+      const krs = g.keyResults ?? []
+      return krs.length ? clamp(krs.reduce((a, kr) => a + keyResultProgress(kr), 0) / krs.length) : 0
     }
     case 'streak': {
       const st = streakStats(g.streak!, today)
@@ -318,6 +402,7 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
 export const GOAL_MODE_LABEL: Record<GoalMode, string> = {
   binary: 'Sí / No',
   metric: 'Número',
+  okr: 'OKR',
   steps: 'Pasos',
   frequency: 'Frecuencia',
   levels: 'Niveles',

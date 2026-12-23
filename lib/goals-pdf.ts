@@ -11,6 +11,11 @@ import {
   frequencyStats,
   goalMode,
   goalStatus,
+  keyResultProgress,
+  smartCheck,
+  EMPTY_VISION,
+  type Habit,
+  type PersonalVision,
   metricCurrent,
   metricDecreasing,
   metricRemaining,
@@ -42,7 +47,7 @@ function clean(s: string) {
     .replace(/[^\x00-\xFF]/g, '')
 }
 
-export async function downloadGoalsPdf(goals: Goal[], roles: Role[]) {
+export async function downloadGoalsPdf(goals: Goal[], roles: Role[], extra: { habits?: Habit[]; vision?: PersonalVision } = {}) {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const W = doc.internal.pageSize.getWidth()
@@ -83,6 +88,29 @@ export async function downloadGoalsPdf(goals: Goal[], roles: Role[]) {
   y += 5
   text(`${total} metas · ${total - done} activas · ${done} completadas · progreso medio ${avg}%`, M, 10.5)
   y += 4
+
+  // Visión personal
+  const v = { ...EMPTY_VISION, ...extra.vision }
+  const visionRows: [string, string][] = (
+    [
+      ['Quiero ser', v.person],
+      ['En 5 años', v.in5],
+      ['En 10 años', v.in10],
+      ['En 20 años', v.in20],
+      ['Mi legado', v.legacy],
+    ] as [string, string][]
+  ).filter(([, t]) => t.trim())
+  if (visionRows.length) {
+    y += 2
+    text('MI VISIÓN PERSONAL', M, 12, { bold: true, c: PRIMARY })
+    y += 1.5
+    for (const [label, t] of visionRows) {
+      text(label, M, 9, { bold: true, c: MUTED })
+      text(t, M, 10)
+      y += 1.5
+    }
+    y += 3
+  }
 
   if (!total) text('Aún no tienes metas registradas.', M, 11, { c: MUTED })
 
@@ -154,9 +182,13 @@ export async function downloadGoalsPdf(goals: Goal[], roles: Role[]) {
         y += 1
       }
       if (g.why) {
-        text(`Por qué: ${g.why}`, M + 4, 9.5, { c: MUTED })
+        text(`Beneficio / por qué: ${g.why}`, M + 4, 9.5, { c: MUTED })
         y += 1
       }
+      const sc = smartCheck(g)
+      const smartTxt = (Object.keys(sc) as (keyof typeof sc)[]).map((k) => (sc[k] ? k : '-')).join(' ')
+      text(`SMART: ${smartTxt}  (${Object.values(sc).filter(Boolean).length}/5)`, M + 4, 8.5, { c: MUTED })
+      y += 1
       const detail = (line: string) => {
         text(line, M + 4, 9.5)
         y += 1
@@ -189,6 +221,15 @@ export async function downloadGoalsPdf(goals: Goal[], roles: Role[]) {
           detail(`Nivel actual: ${l.levels[l.current]} · inicio: ${l.levels[l.start]} · meta: ${l.levels[l.target]}`)
           break
         }
+        case 'okr': {
+          for (const [i, kr] of (g.keyResults ?? []).entries()) {
+            const f = (n: number) => formatAmount(n, kr.unit)
+            const state = kr.target < kr.start ? `ahora ${f(kr.current)}, bajar a ${f(kr.target)}` : `${f(kr.current)} de ${f(kr.target)}`
+            text(`KR${i + 1}. ${kr.title}: ${state} (${keyResultProgress(kr)}%)`, M + 4, 9.5)
+          }
+          y += 1
+          break
+        }
         case 'streak': {
           const st = streakStats(g.streak!)
           detail(`Racha actual: ${st.current} de ${g.streak!.targetDays} días · mejor racha: ${st.best} días · reinicios: ${st.resets}`)
@@ -201,6 +242,16 @@ export async function downloadGoalsPdf(goals: Goal[], roles: Role[]) {
         for (const st of g.steps) {
           text(`${st.done ? '[x]' : '[  ]'} ${st.text}`, M + 8, 9.5, { c: st.done ? MUTED : TEXT })
         }
+        y += 1
+      }
+      if (g.obstacles?.length) {
+        text('Plan si-entonces (WOOP):', M + 4, 9.5, { bold: true })
+        for (const o of g.obstacles) text(`Si ${o.obstacle} -> entonces ${o.plan}`, M + 8, 9.5)
+        y += 1
+      }
+      const linked = (g.habitIds ?? []).map((id) => extra.habits?.find((h) => h.id === id)).filter(Boolean) as Habit[]
+      if (linked.length) {
+        text(`Hábitos: ${linked.map((h) => h.name).join(' · ')}`, M + 4, 9.5)
         y += 1
       }
       // Separador

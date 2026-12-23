@@ -233,7 +233,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Cargar datos guardados en el navegador (evita desajustes de hidratación SSR)
   useEffect(() => {
-    Promise.resolve(useStore.persist.rehydrate()).finally(() => setHydrated(true))
+    Promise.resolve(useStore.persist.rehydrate())
+      .then(() => useStore.getState().refreshGoals())
+      .finally(() => setHydrated(true))
   }, [])
 
   useEffect(() => setMobileOpen(false), [pathname])

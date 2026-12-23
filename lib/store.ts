@@ -4,6 +4,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { daysAgo, toISODate, uid } from './utils'
 import { seedWellbeing, type DailyRitual, type ImportedNight, type WheelEntry } from './wellbeing'
+import { computeProgress, withProgress, type Goal, type GoalEntry } from './goals'
 import { MAX_SLOT, seedPlanner, type PlannerTask, type Role, type TimeBlock, type WeeklyGoal } from './planner'
 
 /* ------------------------------------------------------------------ */
@@ -42,71 +43,7 @@ export interface Transaction {
   date: string
 }
 
-export type GoalType = 'annual' | 'monthly' | 'weekly'
-export type Priority = 'low' | 'medium' | 'high'
-
-export interface Goal {
-  id: string
-  title: string
-  description: string
-  type: GoalType
-  progress: number
-  priority: Priority
-  dueDate: string
-  /** Rol de vida al que pertenece la meta (mismos roles del plan semanal) */
-  roleId?: string
-  /** Meta numérica: objetivo, valor inicial y aportes registrados */
-  metric?: GoalMetric
-  /** Pasos / hitos para llegar a la meta */
-  steps?: GoalStep[]
-}
-
-export interface GoalEntry {
-  id: string
-  date: string
-  amount: number
-  note: string
-}
-
-/** count = número entero (45 clientes), money = dinero (Gs, $), measure = otra medida con decimales (kg, km) */
-export type MetricKind = 'count' | 'money' | 'measure'
-
-export interface GoalMetric {
-  /** Ausente en metas antiguas: se deduce de la unidad con metricKind() */
-  kind?: MetricKind
-  target: number
-  start: number
-  /** Para "count" es una etiqueta opcional: "clientes", "libros"… */
-  unit: string
-  entries: GoalEntry[]
-}
-
-export const MONEY_UNITS = ['Gs', '$', 'US$', 'USD', '€']
-
-export function metricKind(m: GoalMetric): MetricKind {
-  if (m.kind) return m.kind
-  return MONEY_UNITS.includes(m.unit.trim()) ? 'money' : 'measure'
-}
-
-export interface GoalStep {
-  id: string
-  text: string
-  done: boolean
-}
-
-/** Valor actual de una meta numérica */
-export function metricCurrent(m: GoalMetric) {
-  return m.start + m.entries.reduce((a, e) => a + e.amount, 0)
-}
-
-/** El progreso se deriva de los aportes o de los pasos; si no, es manual. */
-export function computeProgress(g: Goal) {
-  if (g.metric && g.metric.target > 0) return Math.max(0, Math.min(100, Math.round((metricCurrent(g.metric) / g.metric.target) * 100)))
-  if (g.steps && g.steps.length) return Math.round((g.steps.filter((x) => x.done).length / g.steps.length) * 100)
-  return g.progress
-}
-
-const withProgress = (g: Goal): Goal => ({ ...g, progress: computeProgress(g) })
+export * from './goals'
 
 export type NoteCategory = 'note' | 'quote' | 'reminder' | 'highlight' | 'comment' | 'reading'
 
@@ -222,26 +159,32 @@ function seed() {
     {
       id: 'g1',
       roleId: 'r5',
+      mode: 'metric',
       title: 'Fondo de ahorro de 3.000.000',
       description: 'Fondo de emergencia y ahorro anual',
+      why: 'Dormir tranquilo si surge un imprevisto en casa.',
       type: 'annual',
-      progress: 25,
+      progress: 0,
       metric: {
+        kind: 'money',
+        tracking: 'sum',
         target: 3000000,
         start: 500000,
         unit: 'Gs',
         entries: [{ id: 'e1', date: daysAgo(20), amount: 250000, note: 'Aguinaldo' }],
       },
       priority: 'high',
+      createdAt: daysAgo(40),
       dueDate: `${year}-12-31`,
     },
     {
       id: 'g2',
       roleId: 'r4',
+      mode: 'steps',
       title: 'Completar certificación',
       description: 'Certificación profesional en línea',
-      type: 'annual',
-      progress: 40,
+      type: 'short',
+      progress: 0,
       steps: [
         { id: 's1', text: 'Inscribirme en el curso', done: true },
         { id: 's2', text: 'Módulo 1: fundamentos', done: true },
@@ -250,29 +193,69 @@ function seed() {
         { id: 's5', text: 'Rendir el examen', done: false },
       ],
       priority: 'high',
-      dueDate: `${year}-12-15`,
+      createdAt: daysAgo(60),
+      dueDate: `${year + 1}-03-15`,
     },
     {
       id: 'g3',
       roleId: 'r6',
-      title: 'Leer 2 libros',
-      description: 'Objetivo de lectura del mes',
-      type: 'monthly',
-      progress: 50,
+      mode: 'levels',
+      title: 'Aprender inglés',
+      description: 'Poder mantener una reunión de trabajo en inglés',
+      why: 'Abrirme a clientes y oportunidades del exterior.',
+      type: 'medium',
+      progress: 0,
+      levels: {
+        levels: ['Sin conocimientos', 'A1 · Principiante', 'A2 · Básico', 'B1 · Intermedio', 'B2 · Intermedio alto', 'C1 · Avanzado', 'C2 · Maestría'],
+        start: 1,
+        target: 4,
+        current: 2,
+        history: [{ date: daysAgo(30), index: 2 }],
+      },
       priority: 'medium',
-      dueDate: toISODate(new Date(year, new Date().getMonth() + 1, 0)),
+      createdAt: daysAgo(90),
+      dueDate: `${year + 1}-12-31`,
     },
     {
       id: 'g4',
       roleId: 'r1',
-      title: 'Ejercicio 4 veces',
-      description: 'Objetivo semanal de entrenamiento',
-      type: 'weekly',
-      progress: 75,
+      mode: 'frequency',
+      title: 'Entrenar 3 veces por semana',
+      description: 'Gimnasio o correr',
+      type: 'monthly',
+      progress: 0,
+      frequency: { times: 3, period: 'week', checkins: [daysAgo(1), daysAgo(3), daysAgo(6), daysAgo(8), daysAgo(10)] },
       priority: 'medium',
-      dueDate: daysAgo(-3),
+      createdAt: daysAgo(14),
+      dueDate: daysAgo(-30),
     },
-  ]
+    {
+      id: 'g5',
+      roleId: 'r8',
+      mode: 'streak',
+      title: '30 días rezando el Rosario',
+      description: 'Sin saltear ningún día',
+      type: 'monthly',
+      progress: 0,
+      streak: { targetDays: 30, startDate: daysAgo(12), resets: [] },
+      priority: 'high',
+      createdAt: daysAgo(12),
+      dueDate: daysAgo(-20),
+    },
+    {
+      id: 'g6',
+      roleId: 'r3',
+      mode: 'binary',
+      title: 'Organizar las vacaciones familiares',
+      description: 'Destino elegido, reservas hechas y presupuesto cerrado',
+      type: 'monthly',
+      progress: 0,
+      done: false,
+      priority: 'low',
+      createdAt: daysAgo(5),
+      dueDate: daysAgo(-25),
+    },
+  ].map((g) => withProgress(g as Goal))
 
   const notes: Note[] = [
     {
@@ -345,6 +328,10 @@ interface AppState {
   deleteGoalStep: (goalId: string, stepId: string) => void
   deleteGoal: (id: string) => void
   setGoalRole: (id: string, roleId: string | undefined) => void
+  /** Cambia una meta y recalcula su progreso */
+  updateGoal: (id: string, patch: Partial<Goal> | ((g: Goal) => Partial<Goal>)) => void
+  /** Recalcula el progreso de todas las metas (rachas y frecuencias dependen de la fecha) */
+  refreshGoals: () => void
 
   setMission: (text: string) => void
   renameRole: (id: string, name: string) => void
@@ -425,7 +412,7 @@ export const useStore = create<AppState>()(
       addTransaction: (t) => set((s) => ({ transactions: [{ ...t, id: uid() }, ...s.transactions] })),
       deleteTransaction: (id) => set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) })),
 
-      addGoal: (g) => set((s) => ({ goals: [...s.goals, withProgress({ ...g, id: uid() })] })),
+      addGoal: (g) => set((s) => ({ goals: [...s.goals, withProgress({ createdAt: toISODate(), ...g, id: uid() })] })),
       addGoalEntry: (goalId, entry) =>
         set((s) => ({
           goals: s.goals.map((g) =>
@@ -466,6 +453,21 @@ export const useStore = create<AppState>()(
         })),
       deleteGoal: (id) => set((s) => ({ goals: s.goals.filter((g) => g.id !== id) })),
       setGoalRole: (id, roleId) => set((s) => ({ goals: s.goals.map((g) => (g.id === id ? { ...g, roleId } : g)) })),
+      updateGoal: (id, patch) =>
+        set((s) => ({
+          goals: s.goals.map((g) => (g.id === id ? withProgress({ ...g, ...(typeof patch === 'function' ? patch(g) : patch) }) : g)),
+        })),
+      refreshGoals: () =>
+        set((s) => {
+          let changed = false
+          const goals = s.goals.map((g) => {
+            const progress = computeProgress(g)
+            if (progress === g.progress) return g
+            changed = true
+            return { ...g, progress }
+          })
+          return changed ? { goals } : {}
+        }),
 
       setMission: (mission) => set({ mission }),
       renameRole: (id, name) => set((s) => ({ roles: s.roles.map((r) => (r.id === id ? { ...r, name } : r)) })),
@@ -640,23 +642,8 @@ export function habitStreak(h: Habit) {
   return streak
 }
 
-export function goalStatus(g: Goal): 'not_started' | 'in_progress' | 'completed' {
-  if (g.progress >= 100) return 'completed'
-  if (g.progress <= 0) return 'not_started'
-  return 'in_progress'
-}
 
-export const GOAL_TYPE_LABEL: Record<GoalType, string> = {
-  annual: 'Anual',
-  monthly: 'Mensual',
-  weekly: 'Semanal',
-}
 
-export const PRIORITY_LABEL: Record<Priority, string> = {
-  high: 'Alta',
-  medium: 'Media',
-  low: 'Baja',
-}
 
 export const FREQUENCY_LABEL: Record<Frequency, string> = {
   daily: 'Diario',

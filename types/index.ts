@@ -29,7 +29,7 @@ export interface Goal {
   user_id: string
   title: string
   description: string
-  goal_type: 'annual' | 'monthly' | 'weekly'
+  goal_type: 'weekly' | 'monthly' | 'annual' | 'short' | 'medium' | 'long'
   status: 'not_started' | 'in_progress' | 'completed'
   priority: 'low' | 'medium' | 'high'
   start_date: string

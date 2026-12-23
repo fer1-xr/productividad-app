@@ -3,7 +3,20 @@
  * jsPDF se carga bajo demanda para no sumar peso a la página.
  */
 import type { Role } from './planner'
-import { GOAL_TYPE_LABEL, PRIORITY_LABEL, goalStatus, metricCurrent, type Goal } from './store'
+import {
+  GOAL_MODE_LABEL,
+  GOAL_TYPE_LABEL,
+  PERIOD_LABEL,
+  PRIORITY_LABEL,
+  frequencyStats,
+  goalMode,
+  goalStatus,
+  metricCurrent,
+  metricDecreasing,
+  metricRemaining,
+  streakStats,
+  type Goal,
+} from './store'
 import { formatAmount, formatDate, toISODate } from './utils'
 
 const STATUS_LABEL = { completed: 'Completada', in_progress: 'En progreso', not_started: 'Sin iniciar' } as const
@@ -118,7 +131,7 @@ export async function downloadGoalsPdf(goals: Goal[], roles: Role[]) {
 
       const overdue = status !== 'completed' && g.dueDate < toISODate()
       text(
-        `${GOAL_TYPE_LABEL[g.type]} · Prioridad ${PRIORITY_LABEL[g.priority].toLowerCase()} · ${STATUS_LABEL[status]} · Vence ${formatDate(g.dueDate, { day: 'numeric', month: 'short', year: 'numeric' })}${overdue ? ' (vencida)' : ''}`,
+        `${GOAL_MODE_LABEL[goalMode(g)]} · ${GOAL_TYPE_LABEL[g.type]} · Prioridad ${PRIORITY_LABEL[g.priority].toLowerCase()} · ${STATUS_LABEL[status]} · Vence ${formatDate(g.dueDate, { day: 'numeric', month: 'short', year: 'numeric' })}${overdue ? ' (vencida)' : ''}`,
         M + 4,
         9,
         { c: overdue ? PRIMARY : MUTED },
@@ -140,15 +153,47 @@ export async function downloadGoalsPdf(goals: Goal[], roles: Role[]) {
         text(g.description, M + 4, 9.5, { c: MUTED })
         y += 1
       }
-      if (g.metric) {
-        const m = g.metric
-        const cur = metricCurrent(m)
-        text(
-          `Llevas ${formatAmount(cur, m.unit)} de ${formatAmount(m.target, m.unit)} · te falta ${formatAmount(Math.max(0, m.target - cur), m.unit)}`,
-          M + 4,
-          9.5,
-        )
+      if (g.why) {
+        text(`Por qué: ${g.why}`, M + 4, 9.5, { c: MUTED })
         y += 1
+      }
+      const detail = (line: string) => {
+        text(line, M + 4, 9.5)
+        y += 1
+      }
+      switch (goalMode(g)) {
+        case 'binary':
+          detail(g.done ? `Lograda${g.doneDate ? ` el ${formatDate(g.doneDate, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}` : 'Todavía no lograda')
+          break
+        case 'metric': {
+          const m = g.metric!
+          const cur = metricCurrent(m)
+          const f = (n: number) => formatAmount(n, m.unit)
+          detail(
+            metricDecreasing(m)
+              ? `Bajar de ${f(m.start)} a ${f(m.target)} · ahora ${f(cur)} · por bajar ${f(metricRemaining(m))}`
+              : `Llevas ${f(cur)} de ${f(m.target)} · te falta ${f(metricRemaining(m))}`,
+          )
+          break
+        }
+        case 'frequency': {
+          const fr = g.frequency!
+          const st = frequencyStats(g)
+          detail(
+            `${fr.times} ${fr.times === 1 ? 'vez' : 'veces'} ${PERIOD_LABEL[fr.period].per} · ${PERIOD_LABEL[fr.period].this}: ${st.thisPeriod}/${fr.times} · periodos cumplidos ${st.metPeriods} de ${st.periods.length} · racha ${st.streak}`,
+          )
+          break
+        }
+        case 'levels': {
+          const l = g.levels!
+          detail(`Nivel actual: ${l.levels[l.current]} · inicio: ${l.levels[l.start]} · meta: ${l.levels[l.target]}`)
+          break
+        }
+        case 'streak': {
+          const st = streakStats(g.streak!)
+          detail(`Racha actual: ${st.current} de ${g.streak!.targetDays} días · mejor racha: ${st.best} días · reinicios: ${st.resets}`)
+          break
+        }
       }
       if (g.steps?.length) {
         const n = g.steps.filter((s) => s.done).length

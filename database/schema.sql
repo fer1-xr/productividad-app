@@ -31,7 +31,7 @@ CREATE TABLE goals (
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   title VARCHAR(255) NOT NULL,
   description TEXT,
-  goal_type VARCHAR(50) NOT NULL CHECK (goal_type IN ('annual', 'monthly', 'weekly')),
+  goal_type VARCHAR(50) NOT NULL CHECK (goal_type IN ('weekly', 'monthly', 'annual', 'short', 'medium', 'long')),
   status VARCHAR(50) NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started', 'in_progress', 'completed')),
   priority VARCHAR(50) NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high')),
   start_date DATE,
